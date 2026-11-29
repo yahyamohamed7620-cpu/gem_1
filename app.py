@@ -844,13 +844,17 @@ def api_admin_add_product(handler, user, body):
         imgs = [u for u in (body.get("images") or []) if isinstance(u, str) and u]
         main = imgs[0] if imgs else (body.get("image") or "📦")
         has_code = bool((body.get("code") or "").strip())
+        sell = float(body["sell_price"])
         conn = get_conn()
+        # أعمدة base_price/min_price/max_price/commission قديمة ومتروكة للتوافق،
+        # وبعض القواعد القديمة عاملاها NOT NULL من غير default، فبنملاها هنا.
         cur = conn.execute(
-            """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock,base_price,min_price,max_price,commission)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (body["name"], (body.get("code") or "").strip(), body.get("description", ""), body.get("category", ""), main, _clean_images(imgs),
-             float(body["wholesale_price"]), float(body["sell_price"]),
-             _clean_offers(body.get("offers")), int(body.get("stock", 100))),
+             float(body["wholesale_price"]), sell,
+             _clean_offers(body.get("offers")), int(body.get("stock", 100)),
+             sell, sell, sell, 0),
         )
         pid = cur.lastrowid
         # كود تلقائي لو المستخدم ساب الخانة فاضية: KM-<رقم المنتج>
