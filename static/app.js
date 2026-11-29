@@ -1004,7 +1004,7 @@ function adminProductForm(p){
       </div>
       <div class="row-between">
         <div class="field" style="flex:2"><label>اسم المنتج</label><input id="apName" value="${edit?escAttr(p.name):''}" required></div>
-        <div class="field" style="flex:1"><label>كود المنتج (للإعلانات)</label><input id="apCode" value="${edit?escAttr(p.code||''):''}" placeholder="مثلاً: KM-105"></div>
+        <div class="field" style="flex:1"><label>كود المنتج (تلقائي)</label><input id="apCode" value="${edit?escAttr(p.code||''):''}" placeholder="${edit?'':'يتولّد تلقائيًا — سيبه فاضي'}"></div>
       </div>
       <div class="field"><label>الوصف</label><textarea id="apDesc" rows="2">${edit?escHtml(p.description||''):''}</textarea></div>
       <div class="field"><label>الأقسام (اختر قسم أو أكتر)</label>

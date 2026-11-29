@@ -843,16 +843,20 @@ def api_admin_add_product(handler, user, body):
         imgs = [u for u in (body.get("images") or []) if isinstance(u, str) and u]
         main = imgs[0] if imgs else (body.get("image") or "📦")
         conn = get_conn()
-        conn.execute(
+        cur = conn.execute(
             """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock)
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (body["name"], (body.get("code") or "").strip(), body.get("description", ""), body.get("category", ""), main, _clean_images(imgs),
              float(body["wholesale_price"]), float(body["sell_price"]),
              _clean_offers(body.get("offers")), int(body.get("stock", 100))),
         )
+        pid = cur.lastrowid
+        # كود تلقائي لو المستخدم ساب الخانة فاضية: KM-<رقم المنتج>
+        if not (body.get("code") or "").strip():
+            conn.execute("UPDATE products SET code=? WHERE id=?", (f"KM-{pid}", pid))
         conn.commit()
         conn.close()
-        return 200, {"ok": True}
+        return 200, {"ok": True, "code": f"KM-{pid}" if not (body.get('code') or '').strip() else body.get('code')}
     except Exception as e:
         return 400, {"error": f"بيانات المنتج غير صحيحة: {e}"}
 
