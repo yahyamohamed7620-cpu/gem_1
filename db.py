@@ -145,6 +145,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+    k  TEXT PRIMARY KEY,
+    v  TEXT NOT NULL DEFAULT ''
+);
 """
 
 

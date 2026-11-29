@@ -138,6 +138,7 @@ async function go(route) {
   window.scrollTo(0, 0);
   if (route === "home") return renderHome();
   if (route === "products") return renderProducts();
+  if (route === "academy") return renderAcademy();
   if (route === "dashboard") {
     if (!USER) return openAuth("login");
     return isAdminRole() ? renderAdmin() : renderDashboard();
@@ -220,6 +221,46 @@ async function renderProducts() {
   } catch (e) { $("#prodGrid").innerHTML = `<div class="empty">${e.message}</div>`; }
   renderFooter();
 }
+async function renderAcademy(){
+  if(!USER) return openAuth("login");
+  app.innerHTML = `<section><div class="wrap" style="padding-top:28px">
+    <h2 class="section-title">🎓 ماركت أكاديمي</h2>
+    <p class="section-sub">فيديوهات تدريبية تساعدك تحترف الشغل على المنصة</p>
+    <div id="acBody"><div class="empty">جاري التحميل...</div></div>
+  </div></section>`;
+  try{
+    const d = await api("/api/academy");
+    let html = "";
+    if(d.folder_id){
+      html += `<div style="background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(20,43,82,.1);padding:14px;overflow:hidden">
+        <iframe src="https://drive.google.com/embeddedfolderview?id=${esc(d.folder_id)}#grid"
+          style="width:100%;height:640px;border:0;border-radius:12px" loading="lazy"></iframe></div>`;
+    } else {
+      html += `<div class="empty">لسه مفيش فيديوهات. ${d.can_edit?'اربط مجلد جوجل درايف من تحت.':'تواصل مع الإدارة.'}</div>`;
+    }
+    if(d.can_edit){
+      html += `<div class="panel" style="margin-top:18px">
+        <h3 style="color:var(--blue);margin:0 0 6px">⚙️ ربط مجلد جوجل درايف (للمالك)</h3>
+        <p class="muted" style="font-size:13px;margin-bottom:10px">الصق رابط مجلد درايف، وتأكد إن مشاركته "أي شخص لديه الرابط - مُشاهِد". أي فيديو تحطّه في المجلد هيظهر هنا تلقائيًا.</p>
+        <div class="row-between" style="gap:10px">
+          <input id="acLink" value="${d.folder_id?escAttr('https://drive.google.com/drive/folders/'+d.folder_id):''}" placeholder="https://drive.google.com/drive/folders/..." style="flex:1;height:48px;border:1px solid var(--line);border-radius:10px;padding:0 14px">
+          <button class="btn" onclick="saveAcademy()">💾 حفظ</button>
+        </div>
+        <div id="acMsg" style="margin-top:8px"></div>
+      </div>`;
+    }
+    $("#acBody").innerHTML = html;
+  }catch(e){ $("#acBody").innerHTML = `<div class="empty">${e.message}</div>`; }
+  if(typeof renderFooter==="function") renderFooter();
+}
+async function saveAcademy(){
+  const link = $("#acLink").value;
+  try{
+    await api("/api/admin/set-academy",{method:"POST",body:{link}});
+    toast("تم حفظ المجلد ✅"); renderAcademy();
+  }catch(e){ $("#acMsg").innerHTML = `<div class="alert err">${e.message}</div>`; }
+}
+
 const CATEGORIES = [
   "مستلزمات السيارات",
   "الرياضة واللياقة",

@@ -354,6 +354,53 @@ def require_owner(user):
     return user and user["role"] == "owner"
 
 
+def get_setting(key, default=""):
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT v FROM settings WHERE k=?", (key,)).fetchone()
+        return row["v"] if row else default
+    finally:
+        conn.close()
+
+
+def set_setting(key, value):
+    conn = get_conn()
+    try:
+        conn.execute("INSERT INTO settings (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key, value))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _extract_drive_folder_id(link):
+    """يطلّع ID مجلد جوجل درايف من اللينك أو يرجّع النص زي ما هو لو كان ID."""
+    s = (link or "").strip()
+    import re as _re
+    m = _re.search(r"/folders/([A-Za-z0-9_-]+)", s)
+    if m:
+        return m.group(1)
+    m = _re.search(r"[?&]id=([A-Za-z0-9_-]+)", s)
+    if m:
+        return m.group(1)
+    # لو مفيش مسار، يبقى المستخدم لصق الـ ID مباشرة
+    if _re.fullmatch(r"[A-Za-z0-9_-]{10,}", s):
+        return s
+    return ""
+
+
+def api_academy_get(handler, user):
+    fid = get_setting("academy_folder", "")
+    return 200, {"folder_id": fid, "can_edit": bool(require_owner(user))}
+
+
+def api_academy_set(handler, user, body):
+    fid = _extract_drive_folder_id(body.get("link") or "")
+    if (body.get("link") or "").strip() and not fid:
+        return 400, {"error": "رابط مجلد جوجل درايف غير صحيح"}
+    set_setting("academy_folder", fid)
+    return 200, {"ok": True, "folder_id": fid}
+
+
 # مفاتيح الصلاحيات ومسمياتها
 PERMISSIONS = {
     "products": "إدارة المنتجات",
@@ -1070,6 +1117,7 @@ def api_admin_update_admin(handler, user, body):
 _DENY = (403, {"error": "ممنوع"})
 AUTH_GET = {
     "/api/me": lambda h, u, q: api_me(h, u),
+    "/api/academy": lambda h, u, q: api_academy_get(h, u),
     "/api/products": lambda h, u, q: api_products(h, q),
     "/api/dashboard": lambda h, u, q: api_dashboard(h, u, q),
     "/api/my-orders": lambda h, u, q: api_my_orders(h, u),
@@ -1089,6 +1137,7 @@ AUTH_GET = {
 }
 AUTH_POST = {
     "/api/logout": api_logout,
+    "/api/admin/set-academy": lambda h, u, b: api_academy_set(h, u, b) if require_owner(u) else _DENY,
     "/api/orders": api_create_order,
     "/api/withdraw": api_withdraw,
     "/api/change-password": api_change_password,
