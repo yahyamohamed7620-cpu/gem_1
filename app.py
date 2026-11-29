@@ -283,10 +283,11 @@ def api_create_order(handler, user, body):
             (oid, p["id"], p["name"], qty, lp, 0.0, lw),
         )
         conn.execute("UPDATE products SET stock = stock - ? WHERE id=?", (qty, p["id"]))
+    prefix = group_prefix(conn, group_id)
     conn.commit()
     conn.close()
     grand = subtotal + delivery
-    return 200, {"ok": True, "order_id": oid, "code": order_code(oid), "subtotal": round(subtotal, 3),
+    return 200, {"ok": True, "order_id": oid, "code": order_code(oid, prefix), "subtotal": round(subtotal, 3),
                  "delivery": round(delivery, 3), "total": round(grand, 3), "zone": zone}
 
 
@@ -294,8 +295,13 @@ def api_my_orders(handler, user):
     conn = get_conn()
     rows = conn.execute("SELECT * FROM orders WHERE marketer_id=? ORDER BY id DESC", (user["id"],)).fetchall()
     orders = []
+    pref_cache = {}
     for r in rows:
         o = row_to_dict(r)
+        gid = r["group_id"]
+        if gid not in pref_cache:
+            pref_cache[gid] = group_prefix(conn, gid)
+        o["code"] = order_code(r["id"], pref_cache[gid])
         items = conn.execute("SELECT * FROM order_items WHERE order_id=?", (r["id"],)).fetchall()
         o["items"] = [row_to_dict(i) for i in items]
         orders.append(o)
@@ -380,9 +386,18 @@ def set_setting(key, value):
         conn.close()
 
 
-def order_code(oid):
-    """كود الأوردر اللي بيتعرض للعميل/المسوّق."""
-    return f"KM-{int(oid):05d}"
+def order_code(oid, prefix=None):
+    """كود الأوردر اللي بيتعرض للعميل/المسوّق. البادئة حسب مجموعة المسوّق."""
+    p = (prefix or "KM").strip().upper() or "KM"
+    return f"{p}-{int(oid):05d}"
+
+
+def group_prefix(conn, group_id):
+    """بادئة كود المجموعة (أو الافتراضي KM)."""
+    if not group_id:
+        return "KM"
+    r = conn.execute("SELECT code_prefix FROM groups WHERE id=?", (group_id,)).fetchone()
+    return (r["code_prefix"] if r and r["code_prefix"] else "KM")
 
 
 def order_bonus():
@@ -471,7 +486,7 @@ def api_admin_orders(handler, user, qs=None):
         like = "%" + g1("q") + "%"
         params += [like, like]
     conn = get_conn()
-    base = """SELECT o.*, u.name AS marketer_name, g.name AS group_name
+    base = """SELECT o.*, u.name AS marketer_name, g.name AS group_name, g.code_prefix AS group_prefix
              FROM orders o
              JOIN users u ON u.id=o.marketer_id
              LEFT JOIN groups g ON g.id=o.group_id"""
@@ -480,6 +495,7 @@ def api_admin_orders(handler, user, qs=None):
     orders = []
     for r in rows:
         o = row_to_dict(r)
+        o["code"] = order_code(r["id"], r["group_prefix"])
         items = conn.execute("SELECT product_name, qty, sell_price FROM order_items WHERE order_id=?", (r["id"],)).fetchall()
         o["items"] = [row_to_dict(i) for i in items]
         orders.append(o)
@@ -636,8 +652,9 @@ def api_admin_export_orders(handler, user, qs=None):
         params += [like, like]
     conn = get_conn()
     base = """SELECT o.id, o.created_at, u.name AS marketer_name, g.name AS group_name,
+                     g.code_prefix AS group_prefix,
                      o.customer_name, o.customer_phone, o.zone, o.area, o.customer_address,
-                     o.total, o.delivery, o.status
+                     o.notes, o.total, o.delivery, o.status
               FROM orders o
               JOIN users u ON u.id=o.marketer_id
               LEFT JOIN groups g ON g.id=o.group_id"""
@@ -652,17 +669,17 @@ def api_admin_export_orders(handler, user, qs=None):
 
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["رقم الطلب", "التاريخ", "المسوّق", "المجموعة", "اسم العميل", "هاتف العميل",
-                "التقسيمة", "المنطقة", "العنوان", "المنتجات", "السعر", "التوصيل", "الإجمالي", "الحالة"])
-    status_ar = {"pending": "قيد الانتظار", "confirmed": "مؤكد", "shipped": "قيد الشحن",
+    w.writerow(["كود الأوردر", "رقم الطلب", "التاريخ", "المسوّق", "المجموعة", "اسم العميل", "هاتف العميل",
+                "التقسيمة", "المنطقة", "العنوان", "الملاحظات", "المنتجات", "السعر", "التوصيل", "الإجمالي", "الحالة"])
+    status_ar = {"pending": "قيد الانتظار", "confirmed": "مؤكد", "postponed": "مؤجل", "shipped": "قيد الشحن",
                  "delivered": "تم التسليم", "cancelled": "ملغي", "returned": "مرتجع"}
     for r in rows:
         price = r["total"] or 0
         delivery = r["delivery"] or 0
         grand = price + delivery
-        w.writerow([r["id"], r["created_at"], r["marketer_name"], r["group_name"] or "—",
+        w.writerow([order_code(r["id"], r["group_prefix"]), r["id"], r["created_at"], r["marketer_name"], r["group_name"] or "—",
                     r["customer_name"], r["customer_phone"], r["zone"] or "—", r["area"] or "",
-                    r["customer_address"], items_map.get(r["id"], ""),
+                    r["customer_address"], r["notes"] or "", items_map.get(r["id"], ""),
                     round(price, 3), round(delivery, 3), round(grand, 3),
                     status_ar.get(r["status"], r["status"])])
     csv_text = "﻿" + buf.getvalue()
@@ -781,19 +798,45 @@ def api_dashboard(handler, user, qs):
     return 200, result
 
 
+def _clean_prefix(v):
+    """بادئة الكود: حروف/أرقام فقط، 1-5 خانات، كابيتال. فاضي = KM."""
+    p = "".join(ch for ch in (v or "") if ch.isalnum()).upper()[:5]
+    return p or "KM"
+
+
 def api_admin_add_group(handler, user, body):
     name = (body.get("name") or "").strip()
+    prefix = _clean_prefix(body.get("prefix"))
     if not name:
         return 400, {"error": "اكتب اسم المجموعة"}
     conn = get_conn()
     try:
-        conn.execute("INSERT INTO groups (name) VALUES (?)", (name,))
+        conn.execute("INSERT INTO groups (name, code_prefix) VALUES (?,?)", (name, prefix))
         conn.commit()
     except Exception:
         conn.close()
         return 409, {"error": "فيه مجموعة بنفس الاسم"}
     conn.close()
     return 200, {"ok": True}
+
+
+def api_admin_update_group(handler, user, body):
+    gid = body.get("group_id")
+    conn = get_conn()
+    try:
+        g = conn.execute("SELECT id FROM groups WHERE id=?", (gid,)).fetchone()
+        if not g:
+            return 404, {"error": "المجموعة غير موجودة"}
+        if "prefix" in body:
+            conn.execute("UPDATE groups SET code_prefix=? WHERE id=?", (_clean_prefix(body.get("prefix")), gid))
+        if (body.get("name") or "").strip():
+            conn.execute("UPDATE groups SET name=? WHERE id=?", (body["name"].strip(), gid))
+        conn.commit()
+        return 200, {"ok": True}
+    except Exception:
+        return 409, {"error": "فيه مجموعة بنفس الاسم"}
+    finally:
+        conn.close()
 
 
 def api_admin_assign_group(handler, user, body):
@@ -1201,6 +1244,7 @@ AUTH_POST = {
     "/api/admin/toggle-ban": lambda h, u, b: api_admin_toggle_ban(h, u, b) if has_perm(u, "marketers") else _DENY,
     "/api/admin/reset-earnings": lambda h, u, b: api_admin_reset_earnings(h, u, b) if require_owner(u) else _DENY,
     "/api/admin/add-group": lambda h, u, b: api_admin_add_group(h, u, b) if has_perm(u, "groups") else _DENY,
+    "/api/admin/update-group": lambda h, u, b: api_admin_update_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/assign-group": lambda h, u, b: api_admin_assign_group(h, u, b) if (has_perm(u, "groups") or has_perm(u, "marketers")) else _DENY,
     "/api/admin/set-leader": lambda h, u, b: api_admin_set_leader(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/upload-image": lambda h, u, b: api_admin_upload_image(h, u, b) if has_perm(u, "products") else _DENY,

@@ -415,20 +415,32 @@ async function dashOrders() {
       `<div class="empty">لا توجد طلبات بعد. <a style="color:var(--orange);cursor:pointer" onclick="openOrder()">اعمل أول طلب</a></div>`;
   } catch (e) { $("#ordList").innerHTML = `<div class="empty">${e.message}</div>`; }
 }
+function ordCode(o){ return o && o.code ? o.code : ("KM-"+String(o&&o.id||0).padStart(5,"0")); }
+function orderItems(o){ return (o.items&&o.items.length)?o.items:[{product_name:"—",qty:"",sell_price:0}]; }
+// خلايا المنتج الواحد: الاسم + عدد القطع + السعر
+function prodCells(i){ return `<td>${esc(i.product_name)}</td><td class="qtycell">${i.qty!==""?i.qty:"—"}</td><td>${kd(i.sell_price||0)}</td>`; }
+
 function ordersTable(orders) {
-  return `<table><thead><tr><th>#</th><th>العميل</th><th>المنطقة</th><th>المنتجات</th><th>السعر</th><th>التوصيل</th><th>الإجمالي</th><th>الحالة</th><th>🖨️</th></tr></thead><tbody>
-    ${orders.map(o=>{const del=o.delivery||0; const grand=(o.total||0)+del; return `<tr>
-      <td>#${o.id}</td>
-      <td>${esc(o.customer_name)}<br><small class="muted">${esc(o.customer_phone)}</small></td>
-      <td>${esc(o.area)||"—"}<br><small class="muted">${esc(o.zone)}</small></td>
-      <td>${o.items.map(i=>`${esc(i.product_name)} ×${i.qty}`).join("<br>")}</td>
-      <td>${kd(o.total)}</td>
-      <td>${kd(del)}</td>
-      <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
-      <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
-      <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
-    </tr>`;}).join("")}
-  </tbody></table>`;
+  return `<div style="overflow-x:auto"><table><thead><tr><th>كود الأوردر</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>التوصيل</th><th>الإجمالي</th><th>الحالة</th><th>🖨️</th></tr></thead><tbody>
+    ${orders.map(o=>{
+      const del=o.delivery||0, grand=(o.total||0)+del, items=orderItems(o), multi=items.length>1;
+      return items.map((i,idx)=>{
+        const first=idx===0, last=idx===items.length-1;
+        const cls=`${first?'ohead':''}${first&&multi?' multi':''}${last?'':' ocont'}`.trim();
+        if(first) return `<tr class="${cls}">
+          <td class="ordcode">${esc(ordCode(o))}</td>
+          <td>${esc(o.customer_name)}<br><small class="muted">${esc(o.customer_phone)}</small></td>
+          <td>${esc(o.area)||"—"}<br><small class="muted">${esc(o.zone)}</small></td>
+          ${prodCells(i)}
+          <td>${kd(del)}</td>
+          <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
+          <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
+          <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
+        </tr>`;
+        return `<tr class="${cls}"><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td></tr>`;
+      }).join("");
+    }).join("")}
+  </tbody></table></div>`;
 }
 async function dashWallet() {
   const m = $("#dashMain");
@@ -800,19 +812,28 @@ async function loadAdminOrders(){
   try{
     const d=await api("/api/admin/orders"+orderFilterQuery());
     ADMIN_ORDERS=d.orders;
-    $("#aOrd").innerHTML = d.orders.length ? `<table><thead><tr><th><input type="checkbox" onclick="toggleAll(this.checked)"></th><th>#</th><th>المسوّق</th><th>المجموعة</th><th>العميل</th><th>المنطقة</th><th>الإجمالي</th><th>الحالة</th><th>تغيير</th><th>🖨️</th></tr></thead><tbody>
-      ${d.orders.map(o=>{const del=o.delivery||0; const grand=(o.total||0)+del; return `<tr>
-        <td><input type="checkbox" ${OSEL.has(o.id)?'checked':''} onclick="toggleSel(${o.id},this.checked)"></td>
-        <td>#${o.id}</td><td>${esc(o.marketer_name)}</td>
-        <td>${o.group_name?`<span class="badge b-confirmed">${esc(o.group_name)}</span>`:'<span class="muted">—</span>'}</td>
-        <td>${esc(o.customer_name)}<br><small class="muted">${esc(o.customer_phone)}</small></td>
-        <td>${esc(o.area)||"—"}<br><small class="muted">${esc(o.zone)}</small></td>
-        <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
-        <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
-        <td><select onchange="updOrder(${o.id},this.value)">${ORDER_STATUSES.map(s=>`<option value="${s}" ${s===o.status?"selected":""}>${statusAr(s)}</option>`).join("")}</select></td>
-        <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
-      </tr>`;}).join("")}
-    </tbody></table>` : `<div class="empty">لا توجد طلبات مطابقة</div>`;
+    $("#aOrd").innerHTML = d.orders.length ? `<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" onclick="toggleAll(this.checked)"></th><th>كود الأوردر</th><th>المسوّق</th><th>المجموعة</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>الإجمالي</th><th>الحالة</th><th>تغيير</th><th>🖨️</th></tr></thead><tbody>
+      ${d.orders.map(o=>{
+        const del=o.delivery||0, grand=(o.total||0)+del, items=orderItems(o), multi=items.length>1;
+        return items.map((i,idx)=>{
+          const first=idx===0, last=idx===items.length-1;
+          const cls=`${first?'ohead':''}${first&&multi?' multi':''}${last?'':' ocont'}`.trim();
+          if(first) return `<tr class="${cls}">
+            <td><input type="checkbox" ${OSEL.has(o.id)?'checked':''} onclick="toggleSel(${o.id},this.checked)"></td>
+            <td class="ordcode">${esc(ordCode(o))}</td><td>${esc(o.marketer_name)}</td>
+            <td>${o.group_name?`<span class="badge b-confirmed">${esc(o.group_name)}</span>`:'<span class="muted">—</span>'}</td>
+            <td>${esc(o.customer_name)}<br><small class="muted">${esc(o.customer_phone)}</small></td>
+            <td>${esc(o.area)||"—"}<br><small class="muted">${esc(o.zone)}</small></td>
+            ${prodCells(i)}
+            <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
+            <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
+            <td><select onchange="updOrder(${o.id},this.value)">${ORDER_STATUSES.map(s=>`<option value="${s}" ${s===o.status?"selected":""}>${statusAr(s)}</option>`).join("")}</select></td>
+            <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
+          </tr>`;
+          return `<tr class="${cls}"><td></td><td></td><td></td><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td></tr>`;
+        }).join("");
+      }).join("")}
+    </tbody></table></div>` : `<div class="empty">لا توجد طلبات مطابقة</div>`;
     updateBulkBar();
   }catch(e){ $("#aOrd").innerHTML=`<div class="empty">${e.message}</div>`; }
 }
@@ -829,7 +850,7 @@ function printLabel(id){
   const del=o.delivery||0;
   const items=(o.items||[]).map(i=>`${i.product_name} × ${i.qty}`).join("\n");
   $("#labelModalBody").innerHTML=`<button class="x" onclick="$('#labelModal').classList.remove('show')">×</button>
-    <h2>🖨️ بوليصة شحن — طلب #${o.id}</h2>
+    <h2>🖨️ بوليصة شحن — ${esc(ordCode(o))}</h2>
     <p class="muted" style="font-size:13px">تقدر تعدّل أي بيان قبل الطباعة.</p>
     <div class="row-between">
       <div class="field" style="flex:1"><label>اسم العميل</label><input id="lbName" value="${escAttr(o.customer_name||'')}"></div>
@@ -864,6 +885,8 @@ function lbRecalc(){
   $("#lbTotal").textContent=kd(price+del);
 }
 function doPrintLabel(id){
+  const ord=(ADMIN_ORDERS.find(x=>x.id===id)||MY_ORDERS.find(x=>x.id===id));
+  const code=ord?ordCode(ord):("KM-"+String(id).padStart(5,"0"));
   const price=parseFloat($("#lbPrice").value)||0, del=parseFloat($("#lbDel").value)||0;
   const grand=price+del;
   const mode=$("#lbMode").value;
@@ -875,9 +898,10 @@ function doPrintLabel(id){
   const notesLine=notesVal?`<div class="row"><span>ملاحظات</span><b style="text-align:left">${esc(notesVal).replace(/\n/g,"<br>")}</b></div>`:"";
   const w=window.open("","_blank","width=420,height=640");
   if(!w){ toast("اسمح بالنوافذ المنبثقة للطباعة"); return; }
-  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>بوليصة #${id}</title>
-    <style>body{font-family:Tahoma,Arial;padding:16px;color:#111}.box{border:2px solid #111;border-radius:10px;padding:14px}h2{margin:0 0 10px;text-align:center;color:#142b52}.row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #aaa;padding:6px 0}.big{font-size:22px;font-weight:bold;text-align:center;margin-top:12px;border:2px solid #111;border-radius:8px;padding:10px}</style></head>
+  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>بوليصة ${code}</title>
+    <style>body{font-family:Tahoma,Arial;padding:16px;color:#111}.box{border:2px solid #111;border-radius:10px;padding:14px}h2{margin:0 0 10px;text-align:center;color:#142b52}.row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #aaa;padding:6px 0}.big{font-size:22px;font-weight:bold;text-align:center;margin-top:12px;border:2px solid #111;border-radius:8px;padding:10px}.code{font-size:20px;font-weight:bold;text-align:center;letter-spacing:1px;margin:0 0 10px;color:#142b52}</style></head>
     <body><div class="box"><h2>Kuwait Market — بوليصة شحن</h2>
+    <div class="code">كود الأوردر: ${esc(code)}</div>
     <div class="row"><span>رقم الطلب</span><b>#${id}</b></div>
     <div class="row"><span>العميل</span><b>${esc($("#lbName").value)}</b></div>
     <div class="row"><span>الهاتف</span><b>${esc($("#lbPhone").value)}</b></div>
@@ -907,10 +931,14 @@ async function adminGroups(){
   m.innerHTML=`<div class="panel">
     <h2>إضافة مجموعة جديدة</h2>
     <div id="gAlert"></div>
-    <form onsubmit="return addGroup(event)" style="display:flex;gap:10px;align-items:end">
-      <div class="field" style="flex:1;margin:0"><label>اسم المجموعة / الصفة</label><input id="gName" placeholder="مثلاً: فريق القاهرة" required></div>
+    <form onsubmit="return addGroup(event)" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:180px;margin:0"><label>اسم المجموعة / الصفة</label><input id="gName" placeholder="مثلاً: اوفر" required></div>
+      <div class="field" style="width:130px;margin:0"><label>بادئة الكود</label>
+        <input id="gPrefix" placeholder="مثلاً OF" maxlength="5" style="text-transform:uppercase"
+               oninput="this.value=this.value.replace(/[^a-zA-Z0-9]/g,'').toUpperCase()"></div>
       <button class="btn">➕ إضافة</button>
     </form>
+    <p class="muted" style="font-size:13px;margin:10px 0 0">بادئة الكود هي بداية كود أوردرات المجموعة (مثال: مجموعة اوفر → <b>OF-00012</b>، كويت ماركت → <b>KM</b>، الويبسايت → <b>WB</b>). لو سيبتها فاضية بتبقى KM.</p>
   </div>
   <div class="panel"><h2>المجموعات</h2><div id="gList">...</div></div>`;
   try{
@@ -918,8 +946,16 @@ async function adminGroups(){
     $("#gList").innerHTML = d.groups.length ? d.groups.map(g=>`
       <div style="padding:14px;border-bottom:1px solid var(--line)">
         <div class="row-between">
-          <div><b style="font-size:17px">${esc(g.name)}</b> <span class="badge b-confirmed">${g.members} عضو</span></div>
+          <div><b style="font-size:17px">${esc(g.name)}</b> <span class="badge b-confirmed">${g.members} عضو</span>
+            <span class="badge b-shipped" style="margin-inline-start:6px">${esc(g.code_prefix||"KM")}-xxxxx</span></div>
           <span class="muted" style="font-size:13px">${g.created_at}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+          <span class="muted" style="font-size:14px">🔖 بادئة الكود:</span>
+          <input id="gp-${g.id}" value="${escAttr(g.code_prefix||'')}" placeholder="KM" maxlength="5"
+                 style="width:90px;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;text-transform:uppercase"
+                 oninput="this.value=this.value.replace(/[^a-zA-Z0-9]/g,'').toUpperCase()">
+          <button class="btn gray sm" onclick="saveGroupPrefix(${g.id})">حفظ البادئة</button>
         </div>
         <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
           <span class="muted" style="font-size:14px">👑 قائد المجموعة:</span>
@@ -936,10 +972,15 @@ async function adminGroups(){
 }
 async function addGroup(e){
   e.preventDefault();
-  try{ await api("/api/admin/add-group",{method:"POST",body:{name:$("#gName").value}});
+  try{ await api("/api/admin/add-group",{method:"POST",body:{name:$("#gName").value,prefix:$("#gPrefix").value}});
     toast("تمت إضافة المجموعة ✅"); adminGroups();
   }catch(err){ $("#gAlert").innerHTML=`<div class="alert err">${err.message}</div>`; }
   return false;
+}
+async function saveGroupPrefix(gid){
+  try{ await api("/api/admin/update-group",{method:"POST",body:{group_id:gid,prefix:$("#gp-"+gid).value}});
+    toast("تم حفظ بادئة الكود ✅"); adminGroups();
+  }catch(e){ toast(e.message); }
 }
 async function setLeader(gid, uid){
   try{ await api("/api/admin/set-leader",{method:"POST",body:{group_id:gid,user_id:uid||null}});

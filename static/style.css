@@ -110,6 +110,12 @@ section{padding:60px 20px}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:right;padding:12px 10px;border-bottom:1px solid var(--line);font-size:14px}
 th{color:var(--muted);font-weight:700;font-size:13px}
+/* تجميع منتجات الأوردر الواحد: صف أول ببيانات كاملة + صفوف تحته للمنتجات */
+tr.ohead td{border-top:2px solid var(--line)}
+tr.ocont td{border-bottom:none}
+tr.ocont td:first-child,tr.ohead.multi td{vertical-align:top}
+.ordcode{font-weight:800;color:var(--blue);letter-spacing:.5px;white-space:nowrap}
+.qtycell{text-align:center;font-weight:700}
 .badge{padding:3px 11px;border-radius:20px;font-size:12px;font-weight:700}
 .b-pending{background:#fef3c7;color:#92400e}
 .b-confirmed{background:#dbeafe;color:#1e40af}
