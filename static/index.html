@@ -96,13 +96,18 @@
     <h3 style="color:var(--blue);margin-bottom:12px">بيانات العميل</h3>
     <form id="orderForm" onsubmit="return submitOrder(event)">
       <div class="field"><label>اسم العميل</label><input id="custName" required></div>
-      <div class="field"><label>رقم هاتف العميل</label><input id="custPhone" required></div>
+      <div class="field"><label>رقم هاتف العميل</label>
+        <input id="custPhone" type="tel" inputmode="numeric" pattern="[0-9]{8,}" minlength="8"
+               oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="أرقام فقط — 8 أرقام على الأقل"
+               title="أرقام فقط و8 أرقام على الأقل" required>
+      </div>
       <div class="field"><label>المدينة / المنطقة (اكتب للبحث)</label>
         <input id="custCity" list="cityList" autocomplete="off" placeholder="ابحث باسم المنطقة..." oninput="onCityChange()" required>
         <datalist id="cityList"></datalist>
         <div id="cityInfo" class="muted" style="font-size:13px;margin-top:4px"></div>
       </div>
       <div class="field"><label>العنوان بالتفصيل</label><textarea id="custAddr" rows="2" required></textarea></div>
+      <div class="field"><label>ملاحظات <span class="muted" style="font-weight:400">(اختياري)</span></label><textarea id="custNotes" rows="2" placeholder="أي ملاحظة خاصة بالطلب أو العميل..."></textarea></div>
       <div style="background:#f8fafc;border-radius:12px;padding:12px 16px;margin:14px 0">
         <div class="row-between"><span>سعر المنتجات</span><span id="ordSub" style="font-weight:700">0</span></div>
         <div class="row-between"><span>التوصيل</span><span id="ordDel" style="font-weight:700">0</span></div>

@@ -229,8 +229,16 @@ def api_create_order(handler, user, body):
     """المسوّق بيعمل طلب لعميل. items = [{product_id, qty}] + customer{name,phone,city,address}"""
     items = body.get("items") or []
     cust = body.get("customer") or {}
-    if not items or not cust.get("name") or not cust.get("phone") or not cust.get("address"):
-        return 400, {"error": "بيانات الطلب أو العميل ناقصة"}
+    name = (cust.get("name") or "").strip()
+    phone = (cust.get("phone") or "").strip()
+    address = (cust.get("address") or "").strip()
+    notes = (cust.get("notes") or "").strip()
+    if not items or not name or not phone or not address or not (cust.get("city") or "").strip():
+        return 400, {"error": "من فضلك املأ كل الخانات المطلوبة"}
+    # رقم الهاتف: أرقام بس و8 خانات فأكثر
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if digits != phone or len(digits) < 8:
+        return 400, {"error": "رقم الهاتف لازم يكون أرقام فقط و8 أرقام على الأقل"}
 
     city = (cust.get("city") or "").strip()
     zone = kuwait.zone_for(city)
@@ -262,10 +270,10 @@ def api_create_order(handler, user, body):
     group_id = grp["group_id"] if grp else None
     cur = conn.execute(
         """INSERT INTO orders (marketer_id,group_id,customer_name,customer_phone,customer_address,
-               governorate,area,zone,delivery,total,commission)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-        (user["id"], group_id, cust["name"], cust["phone"], cust["address"],
-         cust.get("governorate", ""), city, zone, delivery, subtotal, profit),
+               governorate,area,zone,delivery,total,commission,notes)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (user["id"], group_id, name, phone, address,
+         cust.get("governorate", ""), city, zone, delivery, subtotal, profit, notes),
     )
     oid = cur.lastrowid
     for p, qty, lp, lw in prepared:
@@ -278,7 +286,7 @@ def api_create_order(handler, user, body):
     conn.commit()
     conn.close()
     grand = subtotal + delivery
-    return 200, {"ok": True, "order_id": oid, "subtotal": round(subtotal, 3),
+    return 200, {"ok": True, "order_id": oid, "code": order_code(oid), "subtotal": round(subtotal, 3),
                  "delivery": round(delivery, 3), "total": round(grand, 3), "zone": zone}
 
 
@@ -370,6 +378,11 @@ def set_setting(key, value):
         conn.commit()
     finally:
         conn.close()
+
+
+def order_code(oid):
+    """كود الأوردر اللي بيتعرض للعميل/المسوّق."""
+    return f"KM-{int(oid):05d}"
 
 
 def order_bonus():

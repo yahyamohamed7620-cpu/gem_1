@@ -510,16 +510,42 @@ function recalc() {
 }
 async function submitOrder(e) {
   e.preventDefault();
+  const phone = $("#custPhone").value.replace(/[^0-9]/g,"");
+  if (phone.length < 8) {
+    $("#orderAlert").innerHTML = `<div class="alert err">رقم الهاتف لازم يكون أرقام فقط و8 أرقام على الأقل</div>`;
+    return false;
+  }
   const items = Object.values(CART).map(it => ({ product_id: it.product.id, qty: it.qty }));
   try {
     const d = await api("/api/orders", { method:"POST", body:{
-      items, customer:{ name:$("#custName").value, phone:$("#custPhone").value,
-        city:$("#custCity").value.trim(), address:$("#custAddr").value }}});
-    CART = {}; updateCartCount(); closeOrder();
-    toast(`تم تسجيل الطلب #${d.order_id} ✅ الإجمالي ${kd(d.total)} د.ك`);
-    go("dashboard"); setTimeout(()=>dashView("orders"),100);
+      items, customer:{ name:$("#custName").value.trim(), phone,
+        city:$("#custCity").value.trim(), address:$("#custAddr").value.trim(),
+        notes:$("#custNotes").value.trim() }}});
+    CART = {}; updateCartCount();
+    showOrderSuccess(d);
   } catch (err) { $("#orderAlert").innerHTML = `<div class="alert err">${err.message}</div>`; }
   return false;
+}
+function showOrderSuccess(d) {
+  const sub = (d.total||0) - (d.delivery||0);
+  $("#orderModal .modal").innerHTML = `
+    <button class="x" onclick="closeOrderSuccess()">×</button>
+    <div style="text-align:center;padding:14px 6px">
+      <div style="font-size:54px;line-height:1">✅</div>
+      <h2 style="color:var(--green);margin:10px 0 4px">تم تسجيل الاوردر بنجاح</h2>
+      <p style="font-size:20px;margin:6px 0"><span class="muted">كود الاوردر:</span>
+        <b style="color:var(--blue);letter-spacing:1px">${esc(d.code||("#"+d.order_id))}</b></p>
+      <div style="background:#f8fafc;border-radius:12px;padding:14px 18px;margin:16px auto;max-width:360px;text-align:right">
+        <div class="row-between"><span>سعر المنتجات</span><b>${kd(sub)} د.ك</b></div>
+        <div class="row-between"><span>التوصيل</span><b>${kd(d.delivery)} د.ك</b></div>
+        <div class="row-between" style="font-size:18px;color:var(--orange);border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><span>الإجمالي</span><b>${kd(d.total)} د.ك</b></div>
+      </div>
+      <p style="color:var(--green);font-weight:700;margin:6px 0 16px">🚚 التوصيل خلال 24 ساعة</p>
+      <button class="btn green" onclick="closeOrderSuccess()" style="min-width:160px;justify-content:center">تمام</button>
+    </div>`;
+}
+function closeOrderSuccess() {
+  location.reload();
 }
 
 /* ================= لوحة الأدمن ================= */
@@ -814,6 +840,7 @@ function printLabel(id){
       <div class="field" style="flex:1"><label>المنطقة</label><input id="lbArea" value="${escAttr(o.area||'')}"></div>
     </div>
     <div class="field"><label>العنوان</label><textarea id="lbAddr" rows="2">${escHtml(o.customer_address||'')}</textarea></div>
+    <div class="field"><label>ملاحظات</label><textarea id="lbNotes" rows="2" placeholder="بدون ملاحظات">${escHtml(o.notes||'')}</textarea></div>
     <div class="field"><label>المنتجات</label><textarea id="lbItems" rows="2">${escHtml(items)}</textarea></div>
     <div class="row-between">
       <div class="field" style="flex:1"><label>قيمة المنتجات (د.ك)</label><input id="lbPrice" type="number" step="0.001" value="${kd(o.total||0)}" oninput="lbRecalc()"></div>
@@ -844,6 +871,8 @@ function doPrintLabel(id){
     ? `<div class="row"><span>التوصيل</span><b style="color:green">مجاني</b></div>`
     : `<div class="row"><span>قيمة المنتجات</span><b>${kd(price)} د.ك</b></div><div class="row"><span>التوصيل</span><b>${kd(del)} د.ك</b></div>`;
   const itemsHtml=esc($("#lbItems").value).replace(/\n/g,"<br>");
+  const notesVal=($("#lbNotes")&&$("#lbNotes").value||"").trim();
+  const notesLine=notesVal?`<div class="row"><span>ملاحظات</span><b style="text-align:left">${esc(notesVal).replace(/\n/g,"<br>")}</b></div>`:"";
   const w=window.open("","_blank","width=420,height=640");
   if(!w){ toast("اسمح بالنوافذ المنبثقة للطباعة"); return; }
   w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>بوليصة #${id}</title>
@@ -856,6 +885,7 @@ function doPrintLabel(id){
     <div class="row"><span>المنطقة</span><b>${esc($("#lbArea").value)}</b></div>
     <div class="row"><span>العنوان</span><b style="text-align:left">${esc($("#lbAddr").value)}</b></div>
     <div class="row"><span>المنتجات</span><b style="text-align:left">${itemsHtml}</b></div>
+    ${notesLine}
     ${deliveryLine}
     <div class="big">المطلوب تحصيله: ${kd(grand)} د.ك</div>
     </div><scr`+`ipt>window.onload=function(){window.print()}</scr`+`ipt></body></html>`);
