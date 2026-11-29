@@ -940,8 +940,9 @@ async function updW(id,status){
 }
 async function adminMarketers() {
   const m=$("#dashMain");
+  const isOwner = USER.role==="owner";
   m.innerHTML=`<div class="panel"><div class="row-between"><h2 style="margin:0">المسوّقين</h2>
-    <button class="btn red sm" onclick="resetEarnings()">♻️ تصفير أرباح الكل</button></div><div id="aM">...</div></div>`;
+    ${isOwner?`<button class="btn red sm" onclick="resetEarnings()">♻️ تصفير أرباح الكل</button>`:""}</div><div id="aM">...</div></div>`;
   try {
     let groups=[]; try{ groups=(await api("/api/admin/groups")).groups; }catch(e){}
     const d=await api("/api/admin/marketers");
@@ -955,7 +956,7 @@ async function adminMarketers() {
         <td>${eg(u.balance)} جنيه</td><td><span class="badge b-${u.status}">${u.status==="active"?"نشط":"محظور"}</span></td>
         <td style="white-space:nowrap">
           <button class="btn ${u.status==="active"?"red":"green"} sm" onclick="toggleBan(${u.id})">${u.status==="active"?"حظر":"فك الحظر"}</button>
-          <button class="btn gray sm" onclick="resetEarnings(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">تصفير الأرباح</button>
+          ${isOwner?`<button class="btn gray sm" onclick="resetEarnings(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">تصفير الأرباح</button>`:""}
         </td></tr>`).join("")}
     </tbody></table>${groups.length?"":`<p class="muted" style="margin-top:12px">اعمل مجموعات أولاً من قسم «المجموعات» عشان تقدر تعيّن المسوّقين.</p>`}` : `<div class="empty">لا يوجد مسوّقين</div>`;
   } catch(e){ $("#aM").innerHTML=`<div class="empty">${e.message}</div>`; }
