@@ -17,9 +17,12 @@ DB_PATH = os.path.join(_DATA_DIR, "ecomerg.db")
 
 
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    # timeout=15: لو قاعدة البيانات مقفولة باتصال تاني، استنى لحد 15 ثانية
+    # بدل ما ترمي خطأ "database is locked" على طول.
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 15000")
     return conn
 
 

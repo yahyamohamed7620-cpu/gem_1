@@ -926,15 +926,23 @@ def api_admin_delete_products(handler, user, body):
         return 400, {"error": "لم يتم تحديد أي منتج"}
     conn = get_conn()
     placeholders = ",".join("?" * len(ids))
-    # نوقف فحص الـ FK عشان order_items بيشاور على المنتج؛ الطلبات القديمة
-    # سليمة لأنها بتخزّن اسم وسعر وكمية المنتج جواها (مش بتعمل join للمنتج).
-    conn.execute("PRAGMA foreign_keys = OFF")
-    # نمسح صرف الإعلانات المرتبط بالمنتج (تحليلات خاصة بيه)
-    conn.execute(f"DELETE FROM ad_spend WHERE product_id IN ({placeholders})", ids)
-    cur = conn.execute(f"DELETE FROM products WHERE id IN ({placeholders})", ids)
-    deleted = cur.rowcount
-    conn.commit()
-    conn.close()
+    try:
+        # نوقف فحص الـ FK عشان order_items بيشاور على المنتج؛ الطلبات القديمة
+        # سليمة لأنها بتخزّن اسم وسعر وكمية المنتج جواها (مش بتعمل join للمنتج).
+        conn.execute("PRAGMA foreign_keys = OFF")
+        # نمسح صرف الإعلانات المرتبط بالمنتج (تحليلات خاصة بيه)
+        conn.execute(f"DELETE FROM ad_spend WHERE product_id IN ({placeholders})", ids)
+        cur = conn.execute(f"DELETE FROM products WHERE id IN ({placeholders})", ids)
+        deleted = cur.rowcount
+        conn.commit()
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return 500, {"error": "تعذّر حذف المنتجات، حاول تاني: " + str(e)}
+    finally:
+        conn.close()
     return 200, {"ok": True, "deleted": deleted}
 
 
