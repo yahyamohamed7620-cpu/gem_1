@@ -839,9 +839,11 @@ def _clean_images(raw):
 
 
 def api_admin_add_product(handler, user, body):
+    conn = None
     try:
         imgs = [u for u in (body.get("images") or []) if isinstance(u, str) and u]
         main = imgs[0] if imgs else (body.get("image") or "📦")
+        has_code = bool((body.get("code") or "").strip())
         conn = get_conn()
         cur = conn.execute(
             """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock)
@@ -852,13 +854,20 @@ def api_admin_add_product(handler, user, body):
         )
         pid = cur.lastrowid
         # كود تلقائي لو المستخدم ساب الخانة فاضية: KM-<رقم المنتج>
-        if not (body.get("code") or "").strip():
+        if not has_code:
             conn.execute("UPDATE products SET code=? WHERE id=?", (f"KM-{pid}", pid))
         conn.commit()
-        conn.close()
-        return 200, {"ok": True, "code": f"KM-{pid}" if not (body.get('code') or '').strip() else body.get('code')}
+        return 200, {"ok": True, "code": (body.get("code") if has_code else f"KM-{pid}")}
     except Exception as e:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         return 400, {"error": f"بيانات المنتج غير صحيحة: {e}"}
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def api_admin_products(handler, user):
@@ -881,6 +890,7 @@ def api_admin_update_product(handler, user, body):
     pid = body.get("id")
     if not pid:
         return 400, {"error": "منتج غير محدد"}
+    conn = None
     try:
         conn = get_conn()
         # لو المدير ماعندوش صلاحية الجملة، نحافظ على القيمة القديمة
@@ -900,10 +910,17 @@ def api_admin_update_product(handler, user, body):
              int(body.get("stock", 100)), pid),
         )
         conn.commit()
-        conn.close()
         return 200, {"ok": True}
     except Exception as e:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         return 400, {"error": f"بيانات غير صحيحة: {e}"}
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def api_admin_toggle_product(handler, user, body):
