@@ -255,8 +255,8 @@ def api_create_order(handler, user, body):
         total_wholesale += lw
         prepared.append((p, qty, lp, lw))
 
-    # ربح المسوّق متوقف مؤقتًا (هيتظبط لاحقًا)
-    profit = 0.0
+    # بونص ثابت لكل أوردر (افتراضي 5)، بيتصرف للمسوّق لما الأوردر يتسلّم
+    profit = order_bonus()
 
     grp = conn.execute("SELECT group_id FROM users WHERE id=?", (user["id"],)).fetchone()
     group_id = grp["group_id"] if grp else None
@@ -300,7 +300,7 @@ def api_stats(handler, user):
     total_orders = conn.execute("SELECT COUNT(*) c FROM orders WHERE marketer_id=?", (user["id"],)).fetchone()["c"]
     delivered = conn.execute("SELECT COUNT(*) c FROM orders WHERE marketer_id=? AND status='delivered'", (user["id"],)).fetchone()["c"]
     pending_comm = conn.execute(
-        "SELECT COALESCE(SUM(commission),0) s FROM orders WHERE marketer_id=? AND status IN ('pending','confirmed','shipped')",
+        "SELECT COALESCE(SUM(commission),0) s FROM orders WHERE marketer_id=? AND status IN ('pending','confirmed','postponed','shipped')",
         (user["id"],),
     ).fetchone()["s"]
     earned = conn.execute(
@@ -370,6 +370,14 @@ def set_setting(key, value):
         conn.commit()
     finally:
         conn.close()
+
+
+def order_bonus():
+    """البونص الثابت لكل أوردر متسلّم (جنيه). افتراضي 5، يقدر المالك يغيّره."""
+    try:
+        return float(get_setting("order_bonus", "5") or 5)
+    except Exception:
+        return 5.0
 
 
 def _extract_drive_folder_id(link):
@@ -794,21 +802,32 @@ def api_admin_update_order(handler, user, body):
     if status not in valid:
         return 400, {"error": "حالة غير صحيحة"}
     conn = get_conn()
-    o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
-    if not o:
+    try:
+        o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+        if not o:
+            return 404, {"error": "الطلب غير موجود"}
+        bonus = o["commission"] or 0
+        mid = o["marketer_id"]
+        # هل اتصرفت العمولة قبل كده للأوردر ده؟ (ضمان عدم الصرف مرتين)
+        already = conn.execute(
+            "SELECT COALESCE(SUM(amount),0) s FROM commissions WHERE order_id=?", (oid,)
+        ).fetchone()["s"]
+        if status == "delivered" and o["status"] != "delivered" and not already:
+            # صرف البونص لأول مرة لما الأوردر يتسلّم
+            conn.execute("UPDATE users SET balance = balance + ? WHERE id=?", (bonus, mid))
+            conn.execute(
+                "INSERT INTO commissions (marketer_id,order_id,amount,note) VALUES (?,?,?,?)",
+                (mid, oid, bonus, f"عمولة الطلب #{oid}"),
+            )
+        elif status != "delivered" and o["status"] == "delivered" and already:
+            # رجوع الأوردر من تم التسليم لحالة تانية: نسحب البونص اللي اتصرف
+            conn.execute("UPDATE users SET balance = balance - ? WHERE id=?", (already, mid))
+            conn.execute("DELETE FROM commissions WHERE order_id=?", (oid,))
+        conn.execute("UPDATE orders SET status=? WHERE id=?", (status, oid))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
         conn.close()
-        return 404, {"error": "الطلب غير موجود"}
-    if status == "delivered" and o["status"] != "delivered":
-        # صرف العمولة
-        conn.execute("UPDATE users SET balance = balance + ? WHERE id=?", (o["commission"], o["marketer_id"]))
-        conn.execute(
-            "INSERT INTO commissions (marketer_id,order_id,amount,note) VALUES (?,?,?,?)",
-            (o["marketer_id"], oid, o["commission"], f"عمولة الطلب #{oid}"),
-        )
-    conn.execute("UPDATE orders SET status=? WHERE id=?", (status, oid))
-    conn.commit()
-    conn.close()
-    return 200, {"ok": True}
 
 
 def api_admin_withdrawals(handler, user):
@@ -1044,6 +1063,27 @@ def api_admin_toggle_ban(handler, user, body):
     return 200, {"ok": True, "status": new_status}
 
 
+def api_admin_reset_earnings(handler, user, body):
+    """تصفير أرباح مسوّق (أو كل المسوّقين) — رصيد = 0 ومسح سجل العمولات."""
+    uid = body.get("user_id")
+    conn = get_conn()
+    try:
+        if uid:
+            m = conn.execute("SELECT id FROM users WHERE id=? AND role='marketer'", (uid,)).fetchone()
+            if not m:
+                return 404, {"error": "المسوّق غير موجود"}
+            conn.execute("UPDATE users SET balance=0 WHERE id=?", (uid,))
+            conn.execute("DELETE FROM commissions WHERE marketer_id=?", (uid,))
+        else:
+            # تصفير أرباح كل المسوّقين
+            conn.execute("UPDATE users SET balance=0 WHERE role='marketer'")
+            conn.execute("DELETE FROM commissions")
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
 # ------------------------- التوجيه (Routing) -------------------------
 PUBLIC_POST = {"/api/register": api_register, "/api/login": api_login}
 PUBLIC_GET = {"/api/cities": api_cities}
@@ -1146,6 +1186,7 @@ AUTH_POST = {
     "/api/admin/update-withdrawal": lambda h, u, b: api_admin_update_withdrawal(h, u, b) if has_perm(u, "withdrawals") else _DENY,
     "/api/admin/add-product": lambda h, u, b: api_admin_add_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/toggle-ban": lambda h, u, b: api_admin_toggle_ban(h, u, b) if has_perm(u, "marketers") else _DENY,
+    "/api/admin/reset-earnings": lambda h, u, b: api_admin_reset_earnings(h, u, b) if has_perm(u, "marketers") else _DENY,
     "/api/admin/add-group": lambda h, u, b: api_admin_add_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/assign-group": lambda h, u, b: api_admin_assign_group(h, u, b) if (has_perm(u, "groups") or has_perm(u, "marketers")) else _DENY,
     "/api/admin/set-leader": lambda h, u, b: api_admin_set_leader(h, u, b) if has_perm(u, "groups") else _DENY,

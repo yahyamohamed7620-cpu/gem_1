@@ -41,6 +41,7 @@ async function api(path, { method = "GET", body } = {}) {
 }
 
 function kd(n) { return Number(n).toFixed(3); }
+function eg(n) { return Number(n).toLocaleString("en-US", {maximumFractionDigits:2}); }
 // تهريب أي بيانات من المستخدمين قبل عرضها (حماية من XSS)
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // زر إظهار/إخفاء كلمة المرور
@@ -436,15 +437,17 @@ async function dashWallet() {
     const s = await api("/api/stats");
     const w = await api("/api/my-withdrawals");
     m.innerHTML = `
-    <div class="cards" style="grid-template-columns:repeat(2,1fr)">
-      <div class="kpi green"><small>الرصيد المتاح للسحب</small><b>${kd(s.balance)} د.ك</b></div>
-      <div class="kpi orange"><small>عمولة معلّقة (قيد التسليم)</small><b>${kd(s.pending_commission)} د.ك</b></div>
+    <div class="cards" style="grid-template-columns:repeat(3,1fr)">
+      <div class="kpi green"><small>الرصيد المتاح للسحب</small><b>${eg(s.balance)} جنيه</b></div>
+      <div class="kpi blue"><small>إجمالي الأرباح (أوردرات مُسلّمة)</small><b>${eg(s.total_earned)} جنيه</b></div>
+      <div class="kpi orange"><small>أرباح متوقّعة (تحت التسليم)</small><b>${eg(s.pending_commission)} جنيه</b></div>
     </div>
+    <p class="muted" style="margin:4px 2px 0">بتكسب بونص ثابت على كل أوردر يتحوّل لحالة «تم التسليم».</p>
     <div class="panel">
       <h2>طلب سحب أرباح</h2>
       <div id="wAlert"></div>
       <form onsubmit="return submitWithdraw(event)">
-        <div class="field"><label>المبلغ (الرصيد المتاح ${kd(s.balance)} د.ك)</label><input id="wAmount" type="number" step="0.001" max="${s.balance}" required></div>
+        <div class="field"><label>المبلغ (الرصيد المتاح ${eg(s.balance)} جنيه)</label><input id="wAmount" type="number" step="0.01" max="${s.balance}" required></div>
         <div class="field"><label>طريقة الاستلام</label>
           <select id="wMethod"><option>تحويل بنكي</option><option>محفظة إلكترونية</option><option>KNET</option></select></div>
         <div class="field"><label>التفاصيل (رقم الحساب / المحفظة)</label><input id="wDetails" required></div>
@@ -454,7 +457,7 @@ async function dashWallet() {
     <div class="panel">
       <h2>سجل طلبات السحب</h2>
       ${w.withdrawals.length ? `<table><thead><tr><th>#</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>
-        ${w.withdrawals.map(x=>`<tr><td>#${x.id}</td><td>${kd(x.amount)} د.ك</td><td>${x.method}</td>
+        ${w.withdrawals.map(x=>`<tr><td>#${x.id}</td><td>${eg(x.amount)} جنيه</td><td>${x.method}</td>
           <td><span class="badge b-${x.status}">${statusAr(x.status)}</span></td><td class="muted">${x.created_at}</td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">لا توجد طلبات سحب</div>`}
     </div>`;
@@ -953,7 +956,9 @@ async function updW(id,status){
     toast("تم التحديث"); adminWithdrawals(); } catch(e){ toast(e.message); }
 }
 async function adminMarketers() {
-  const m=$("#dashMain"); m.innerHTML=`<div class="panel"><h2>المسوّقين</h2><div id="aM">...</div></div>`;
+  const m=$("#dashMain");
+  m.innerHTML=`<div class="panel"><div class="row-between"><h2 style="margin:0">المسوّقين</h2>
+    <button class="btn red sm" onclick="resetEarnings()">♻️ تصفير أرباح الكل</button></div><div id="aM">...</div></div>`;
   try {
     let groups=[]; try{ groups=(await api("/api/admin/groups")).groups; }catch(e){}
     const d=await api("/api/admin/marketers");
@@ -961,13 +966,22 @@ async function adminMarketers() {
         <option value="">— بدون مجموعة —</option>
         ${groups.map(g=>`<option value="${g.id}" ${u.group_id===g.id?"selected":""}>${esc(g.name)}</option>`).join("")}
       </select>`;
-    $("#aM").innerHTML = d.marketers.length ? `<table><thead><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>المجموعة</th><th>الرصيد</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+    $("#aM").innerHTML = d.marketers.length ? `<table><thead><tr><th>#</th><th>الاسم</th><th>الإيميل</th><th>المجموعة</th><th>الأرباح</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
       ${d.marketers.map(u=>`<tr><td>#${u.id}</td><td>${esc(u.name)}<br><small class="muted">${esc(u.phone)}</small></td><td class="muted">${esc(u.email)}</td>
         <td>${grpSelect(u)}</td>
-        <td>${kd(u.balance)} د.ك</td><td><span class="badge b-${u.status}">${u.status==="active"?"نشط":"محظور"}</span></td>
-        <td><button class="btn ${u.status==="active"?"red":"green"} sm" onclick="toggleBan(${u.id})">${u.status==="active"?"حظر":"فك الحظر"}</button></td></tr>`).join("")}
+        <td>${eg(u.balance)} جنيه</td><td><span class="badge b-${u.status}">${u.status==="active"?"نشط":"محظور"}</span></td>
+        <td style="white-space:nowrap">
+          <button class="btn ${u.status==="active"?"red":"green"} sm" onclick="toggleBan(${u.id})">${u.status==="active"?"حظر":"فك الحظر"}</button>
+          <button class="btn gray sm" onclick="resetEarnings(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">تصفير الأرباح</button>
+        </td></tr>`).join("")}
     </tbody></table>${groups.length?"":`<p class="muted" style="margin-top:12px">اعمل مجموعات أولاً من قسم «المجموعات» عشان تقدر تعيّن المسوّقين.</p>`}` : `<div class="empty">لا يوجد مسوّقين</div>`;
   } catch(e){ $("#aM").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+async function resetEarnings(uid, name){
+  const who = uid ? `المسوّق «${name}»` : "كل المسوّقين";
+  if(!confirm(`هتصفّر أرباح ${who} (الرصيد هيرجع صفر ويتمسح سجل العمولات). الخطوة دي مش بترجع — متأكد؟`)) return;
+  try{ await api("/api/admin/reset-earnings",{method:"POST",body: uid?{user_id:uid}:{}});
+    toast("تم تصفير الأرباح ✅"); adminMarketers(); }catch(e){ toast(e.message); }
 }
 async function assignGroup(uid,gid){
   try{ await api("/api/admin/assign-group",{method:"POST",body:{user_id:uid,group_id:gid||null}});
