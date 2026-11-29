@@ -43,6 +43,15 @@ PRODUCTS = [
 def seed():
     init_db()
     conn = get_conn()
+    try:
+        _seed_rows(conn)
+        conn.commit()
+    finally:
+        conn.close()
+    print("Seed done.")
+
+
+def _seed_rows(conn):
     cur = conn.cursor()
 
     for u in (ADMIN, DEMO_MARKETER):
@@ -63,12 +72,6 @@ def seed():
                    VALUES (?,?,?,?,?,?,?,?)""",
                 (name, desc, cat, img, wholesale, sell, _json.dumps(offers, ensure_ascii=False), stock),
             )
-
-    conn.commit()
-    conn.close()
-    print("Seed done.")
-    print("Admin   login:", ADMIN["email"], "/", ADMIN["password"])
-    print("Marketer login:", DEMO_MARKETER["email"], "/", DEMO_MARKETER["password"])
 
 
 if __name__ == "__main__":

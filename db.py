@@ -187,10 +187,12 @@ def migrate(conn):
 
 def init_db():
     conn = get_conn()
-    conn.executescript(SCHEMA)
-    migrate(conn)
-    conn.commit()
-    conn.close()
+    try:
+        conn.executescript(SCHEMA)
+        migrate(conn)
+        conn.commit()
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

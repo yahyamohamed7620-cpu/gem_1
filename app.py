@@ -1225,14 +1225,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def bootstrap():
-    """تجهيز القاعدة والبيانات الأولية أوتوماتيك أول تشغيل (مفيد على الاستضافة)."""
+    """تجهيز القاعدة أول تشغيل. البذر (seed) بيتعمل بس لو القاعدة فاضية
+    تمامًا (مفيش مستخدمين) عشان مايتعادش كل مرة ويقفل القاعدة."""
     init_db()
     try:
-        from seed import seed
         conn = get_conn()
-        empty = conn.execute("SELECT COUNT(*) c FROM products").fetchone()["c"] == 0
-        conn.close()
-        if empty:
+        try:
+            users = conn.execute("SELECT COUNT(*) c FROM users").fetchone()["c"]
+        finally:
+            conn.close()
+        if users == 0:
+            from seed import seed
             seed()
     except Exception as e:
         print("Seed skipped:", e)
