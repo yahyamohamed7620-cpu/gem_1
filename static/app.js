@@ -374,7 +374,7 @@ async function renderDashboard() {
       <a onclick="dashView('orders')" id="nv-orders">📦 طلباتي</a>
       <a onclick="go('products')">🛍️ المنتجات</a>
       <a onclick="openOrder()">➕ طلب جديد</a>
-      <a onclick="dashView('wallet')" id="nv-wallet">💳 محفظتي</a>
+      <a onclick="dashView('wallet')" id="nv-wallet">💰 أرباحي</a>
       <a onclick="dashView('password')" id="nv-password">🔑 كلمة المرور</a>
     </aside>
     <div id="dashMain"></div>
@@ -401,7 +401,7 @@ async function loadMarketerDash(){
   try{
     const d = await api("/api/dashboard"+dashQuery());
     let html = statCards(d.overall);
-    if(d.scope==="leader") html += breakdownTable("أعضاء المجموعة", d.by_marketer);
+    if(d.scope==="leader") html += breakdownTable("أعضاء المجموعة", d.by_marketer, false);
     $("#dashBody").innerHTML = html;
   }catch(e){ $("#dashBody").innerHTML=`<div class="empty">${e.message}</div>`; }
 }
@@ -435,31 +435,15 @@ async function dashWallet() {
   m.innerHTML = `<div class="panel">...</div>`;
   try {
     const s = await api("/api/stats");
-    const w = await api("/api/my-withdrawals");
     m.innerHTML = `
-    <div class="cards" style="grid-template-columns:repeat(3,1fr)">
-      <div class="kpi green"><small>الرصيد المتاح للسحب</small><b>${eg(s.balance)} جنيه</b></div>
-      <div class="kpi blue"><small>إجمالي الأرباح (أوردرات مُسلّمة)</small><b>${eg(s.total_earned)} جنيه</b></div>
-      <div class="kpi orange"><small>أرباح متوقّعة (تحت التسليم)</small><b>${eg(s.pending_commission)} جنيه</b></div>
-    </div>
-    <p class="muted" style="margin:4px 2px 0">بتكسب بونص ثابت على كل أوردر يتحوّل لحالة «تم التسليم».</p>
-    <div class="panel">
-      <h2>طلب سحب أرباح</h2>
-      <div id="wAlert"></div>
-      <form onsubmit="return submitWithdraw(event)">
-        <div class="field"><label>المبلغ (الرصيد المتاح ${eg(s.balance)} جنيه)</label><input id="wAmount" type="number" step="0.01" max="${s.balance}" required></div>
-        <div class="field"><label>طريقة الاستلام</label>
-          <select id="wMethod"><option>تحويل بنكي</option><option>محفظة إلكترونية</option><option>KNET</option></select></div>
-        <div class="field"><label>التفاصيل (رقم الحساب / المحفظة)</label><input id="wDetails" required></div>
-        <button class="btn green">تأكيد طلب السحب</button>
-      </form>
+    <div class="panel"><h2 style="margin:0">💰 أرباحي</h2></div>
+    <div class="cards" style="grid-template-columns:repeat(2,1fr)">
+      <div class="kpi green"><small>إجمالي البونص (أوردرات مُسلّمة)</small><b>${eg(s.total_earned)} جنيه</b></div>
+      <div class="kpi orange"><small>بونص متوقّع (تحت التسليم)</small><b>${eg(s.pending_commission)} جنيه</b></div>
     </div>
     <div class="panel">
-      <h2>سجل طلبات السحب</h2>
-      ${w.withdrawals.length ? `<table><thead><tr><th>#</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>
-        ${w.withdrawals.map(x=>`<tr><td>#${x.id}</td><td>${eg(x.amount)} جنيه</td><td>${x.method}</td>
-          <td><span class="badge b-${x.status}">${statusAr(x.status)}</span></td><td class="muted">${x.created_at}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">لا توجد طلبات سحب</div>`}
+      <p style="margin:0 0 6px">بتكسب بونص ثابت على كل أوردر يتحوّل لحالة <b>«تم التسليم»</b> (${eg(s.delivered)} أوردر متسلّم).</p>
+      <p class="muted" style="margin:0">البونص بيتجمّع هنا، وبيتصرفلك <b>آخر الشهر مع الراتب</b> — مش محتاج تطلب سحب.</p>
     </div>`;
   } catch (e) { m.innerHTML = `<div class="empty">${e.message}</div>`; }
 }
@@ -662,7 +646,6 @@ function statCards(s){
     <div class="kpi green"><small>تم التسليم</small><b>${s.delivered}</b></div>
     <div class="kpi"><small>مرتجعة</small><b style="color:#9a3412">${s.returned}</b></div>
     <div class="kpi"><small>ملغية</small><b style="color:var(--red)">${s.cancelled}</b></div>
-    <div class="kpi green"><small>إجمالي المبيعات (مُسلّمة)</small><b>${kd(s.sales)} د.ك</b></div>
   </div>
   <div class="panel"><h3 style="color:var(--blue);margin-bottom:14px">النسب</h3>
     ${rateBar("نسبة التأكيد (من الإجمالي)", s.confirm_rate, "var(--orange)")}
@@ -670,13 +653,13 @@ function statCards(s){
     ${rateBar("نسبة المرتجع (من المؤكد)", s.return_rate, "#9a3412")}
   </div>`;
 }
-function breakdownTable(title, arr){
+function breakdownTable(title, arr, showSales=true){
   if(!arr||!arr.length) return "";
   return `<div class="panel"><h3 style="color:var(--blue);margin-bottom:12px">${title}</h3>
-    <table><thead><tr><th>الاسم</th><th>الإجمالي</th><th>مؤكدة</th><th>مُسلّمة</th><th>مرتجعة</th><th>نسبة التسليم</th><th>المبيعات</th></tr></thead><tbody>
+    <table><thead><tr><th>الاسم</th><th>الإجمالي</th><th>مؤكدة</th><th>مُسلّمة</th><th>مرتجعة</th><th>نسبة التسليم</th>${showSales?"<th>المبيعات</th>":""}</tr></thead><tbody>
     ${arr.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.stats.total}</td><td>${x.stats.confirmed_total}</td>
       <td style="color:var(--green)">${x.stats.delivered}</td><td style="color:#9a3412">${x.stats.returned}</td>
-      <td>${x.stats.deliver_rate}%</td><td>${kd(x.stats.sales)} د.ك</td></tr>`).join("")}
+      <td>${x.stats.deliver_rate}%</td>${showSales?`<td>${kd(x.stats.sales)} د.ك</td>`:""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 async function adminDashboard(){
