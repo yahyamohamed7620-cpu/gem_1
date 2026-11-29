@@ -943,12 +943,19 @@ async function adminProducts(){
   m.innerHTML=`<div class="panel">
     <div class="row-between"><h2 style="margin:0">المنتجات</h2>
       <button class="btn" onclick="adminProductForm()">➕ إضافة منتج</button></div>
+    <div id="pselBar" style="display:none;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;background:#fef2f2;padding:10px 14px;border-radius:10px">
+      <span>المحدد: <b id="pselCount">0</b></span>
+      <button class="btn sm red" onclick="deleteSelectedProducts()">🗑️ حذف المحدد</button>
+      <button class="btn sm gray" onclick="PSEL.clear();adminProducts()">إلغاء التحديد</button>
+    </div>
     <div id="pList" style="margin-top:16px">...</div></div>`;
   try{
     const d=await api("/api/admin/products");
+    PRODUCTS_ADMIN = d.products;
     const showW = d.can_see_wholesale;
-    $("#pList").innerHTML = d.products.length ? `<table><thead><tr><th>الصورة</th><th>المنتج</th>${showW?'<th>سعر الجملة</th>':''}<th>سعر البيع</th><th>عروض الكمية</th><th>المخزون</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
+    $("#pList").innerHTML = d.products.length ? `<table><thead><tr><th><input type="checkbox" onclick="togglePall(this.checked)"></th><th>الصورة</th><th>المنتج</th>${showW?'<th>سعر الجملة</th>':''}<th>سعر البيع</th><th>عروض الكمية</th><th>المخزون</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
       ${d.products.map(p=>{const off=(p.offers||[]).map(o=>`${o.qty}:${kd(o.price)}`).join("، ")||"—"; return `<tr>
+        <td><input type="checkbox" class="pselChk" ${PSEL.has(p.id)?'checked':''} onclick="togglePsel(${p.id},this.checked)"></td>
         <td><div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:#f3f4f6;display:grid;place-items:center;font-size:24px">${isImg(p.image)?`<img src="${p.image}" style="width:100%;height:100%;object-fit:cover">`:(p.image||"📦")}</div></td>
         <td><b>${esc(p.name)}</b><br><small class="muted">${esc(catList(p).join("، "))}${p.code?` · كود: ${esc(p.code)}`:''}</small></td>
         ${showW?`<td style="color:var(--teal);font-weight:700">${kd(p.wholesale_price)}</td>`:''}
@@ -959,9 +966,25 @@ async function adminProducts(){
         <td style="white-space:nowrap">
           <button class="btn sm gray" onclick='adminProductForm(${JSON.stringify(p).replace(/'/g,"&#39;")})'>تعديل</button>
           <button class="btn sm ${p.active?'red':'green'}" onclick="toggleProduct(${p.id})">${p.active?'إخفاء':'إظهار'}</button>
+          <button class="btn sm red" onclick="deleteSelectedProducts(${p.id})">حذف</button>
         </td></tr>`;}).join("")}
     </tbody></table>` : `<div class="empty">لا توجد منتجات. اضغط «➕ إضافة منتج».</div>`;
+    updatePselBar();
   }catch(e){ $("#pList").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+let PSEL = new Set();
+let PRODUCTS_ADMIN = [];
+function togglePsel(id, ch){ if(ch)PSEL.add(id); else PSEL.delete(id); updatePselBar(); }
+function togglePall(ch){ if(ch)PRODUCTS_ADMIN.forEach(p=>PSEL.add(p.id)); else PSEL.clear(); adminProducts(); }
+function updatePselBar(){ const b=$("#pselBar"); if(!b)return; b.style.display=PSEL.size?'flex':'none'; if($("#pselCount"))$("#pselCount").textContent=PSEL.size; }
+async function deleteSelectedProducts(one){
+  const ids = one ? [one] : [...PSEL];
+  if(!ids.length){ toast("اختر منتج واحد على الأقل"); return; }
+  if(!confirm(`هتحذف ${ids.length} منتج نهائيًا. متأكد؟ (الطلبات القديمة مش هتتأثر)`)) return;
+  try{
+    const r=await api("/api/admin/delete-products",{method:"POST",body:{ids}});
+    toast(`تم حذف ${r.deleted} منتج ✅`); PSEL.clear(); adminProducts();
+  }catch(e){ toast(e.message); }
 }
 
 let UPLOADED_IMGS = [];

@@ -917,6 +917,22 @@ def api_admin_toggle_product(handler, user, body):
     return 200, {"ok": True, "active": new}
 
 
+def api_admin_delete_products(handler, user, body):
+    """حذف نهائي لمنتج أو أكثر. سجل الطلبات محفوظ لأن order_items بيخزّن
+    اسم وسعر المنتج وقت الطلب، فالحذف مابيأثرش على الطلبات القديمة."""
+    ids = body.get("ids") or ([body["id"]] if body.get("id") else [])
+    ids = [int(x) for x in ids if str(x).strip()]
+    if not ids:
+        return 400, {"error": "لم يتم تحديد أي منتج"}
+    conn = get_conn()
+    placeholders = ",".join("?" * len(ids))
+    conn.execute(f"DELETE FROM products WHERE id IN ({placeholders})", ids)
+    deleted = conn.total_changes
+    conn.commit()
+    conn.close()
+    return 200, {"ok": True, "deleted": deleted}
+
+
 def api_admin_marketers(handler, user):
     conn = get_conn()
     rows = conn.execute(
@@ -1049,6 +1065,7 @@ AUTH_POST = {
     "/api/admin/upload-image": lambda h, u, b: api_admin_upload_image(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/update-product": lambda h, u, b: api_admin_update_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/toggle-product": lambda h, u, b: api_admin_toggle_product(h, u, b) if has_perm(u, "products") else _DENY,
+    "/api/admin/delete-products": lambda h, u, b: api_admin_delete_products(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/add-admin": lambda h, u, b: api_admin_add_admin(h, u, b) if require_owner(u) else _DENY,
     "/api/admin/update-admin": lambda h, u, b: api_admin_update_admin(h, u, b) if require_owner(u) else _DENY,
     "/api/admin/bulk-update-orders": lambda h, u, b: api_admin_bulk_update(h, u, b) if has_perm(u, "orders") else _DENY,
