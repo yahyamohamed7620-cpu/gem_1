@@ -419,9 +419,10 @@ function ordCode(o){ return o && o.code ? o.code : ("KM-"+String(o&&o.id||0).pad
 function orderItems(o){ return (o.items&&o.items.length)?o.items:[{product_name:"—",qty:"",sell_price:0}]; }
 // خلايا المنتج الواحد: الاسم + عدد القطع + السعر
 function prodCells(i){ return `<td>${esc(i.product_name)}</td><td class="qtycell">${i.qty!==""?i.qty:"—"}</td><td>${kd(i.sell_price||0)}</td>`; }
+function notesCell(o){ const n=(o.notes||"").trim(); return n?`<td style="max-width:200px;white-space:pre-wrap">${esc(n)}</td>`:`<td class="muted">—</td>`; }
 
 function ordersTable(orders) {
-  return `<div style="overflow-x:auto"><table><thead><tr><th>كود الأوردر</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>التوصيل</th><th>الإجمالي</th><th>الحالة</th><th>🖨️</th></tr></thead><tbody>
+  return `<div style="overflow-x:auto"><table><thead><tr><th>كود الأوردر</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>التوصيل</th><th>الإجمالي</th><th>ملاحظات</th><th>الحالة</th><th>🖨️</th></tr></thead><tbody>
     ${orders.map(o=>{
       const del=o.delivery||0, grand=(o.total||0)+del, items=orderItems(o), multi=items.length>1;
       return items.map((i,idx)=>{
@@ -434,10 +435,11 @@ function ordersTable(orders) {
           ${prodCells(i)}
           <td>${kd(del)}</td>
           <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
+          ${notesCell(o)}
           <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
           <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
         </tr>`;
-        return `<tr class="${cls}"><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td></tr>`;
+        return `<tr class="${cls}"><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td><td></td></tr>`;
       }).join("");
     }).join("")}
   </tbody></table></div>`;
@@ -812,7 +814,7 @@ async function loadAdminOrders(){
   try{
     const d=await api("/api/admin/orders"+orderFilterQuery());
     ADMIN_ORDERS=d.orders;
-    $("#aOrd").innerHTML = d.orders.length ? `<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" onclick="toggleAll(this.checked)"></th><th>كود الأوردر</th><th>المسوّق</th><th>المجموعة</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>الإجمالي</th><th>الحالة</th><th>تغيير</th><th>🖨️</th></tr></thead><tbody>
+    $("#aOrd").innerHTML = d.orders.length ? `<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" onclick="toggleAll(this.checked)"></th><th>كود الأوردر</th><th>المسوّق</th><th>المجموعة</th><th>العميل</th><th>المنطقة</th><th>المنتج</th><th>القطع</th><th>السعر</th><th>الإجمالي</th><th>ملاحظات</th><th>الحالة</th><th>تغيير</th><th>🖨️</th></tr></thead><tbody>
       ${d.orders.map(o=>{
         const del=o.delivery||0, grand=(o.total||0)+del, items=orderItems(o), multi=items.length>1;
         return items.map((i,idx)=>{
@@ -826,11 +828,12 @@ async function loadAdminOrders(){
             <td>${esc(o.area)||"—"}<br><small class="muted">${esc(o.zone)}</small></td>
             ${prodCells(i)}
             <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
+            ${notesCell(o)}
             <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
             <td><select onchange="updOrder(${o.id},this.value)">${ORDER_STATUSES.map(s=>`<option value="${s}" ${s===o.status?"selected":""}>${statusAr(s)}</option>`).join("")}</select></td>
             <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
           </tr>`;
-          return `<tr class="${cls}"><td></td><td></td><td></td><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td></tr>`;
+          return `<tr class="${cls}"><td></td><td></td><td></td><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td><td></td></tr>`;
         }).join("");
       }).join("")}
     </tbody></table></div>` : `<div class="empty">لا توجد طلبات مطابقة</div>`;
