@@ -473,7 +473,7 @@ def _extract_drive_folder_id(link):
 
 def api_academy_get(handler, user):
     fid = get_setting("academy_folder", "")
-    return 200, {"folder_id": fid, "can_edit": bool(require_owner(user))}
+    return 200, {"folder_id": fid, "can_edit": bool(has_perm(user, "academy"))}
 
 
 def api_academy_set(handler, user, body):
@@ -486,24 +486,34 @@ def api_academy_set(handler, user, body):
 
 # مفاتيح الصلاحيات ومسمياتها
 PERMISSIONS = {
+    "orders": "إدارة الطلبات وتعديل الحالات",
     "products": "إدارة المنتجات",
     "wholesale": "رؤية سعر الجملة",
-    "orders": "إدارة الطلبات",
     "export": "تحميل شيت الأوردرات",
     "marketers": "إدارة المسوّقين",
     "groups": "إدارة المجموعات",
     "withdrawals": "إدارة طلبات السحب",
+    "pending": "الموافقة على طلبات تسجيل المسوّقين",
+    "academy": "إدارة ماركت أكاديمي",
+    "reset_earnings": "تصفير أرباح المسوّقين",
+    "backup": "النسخة الاحتياطية",
+    "admins": "إدارة المدراء والصلاحيات",
 }
 
 
 def has_perm(user, key):
     if not user:
         return False
-    # المالك والمدير عندهم كل الصلاحيات التشغيلية.
-    # الصلاحيات الحصرية للمالك (الموافقة على التسجيلات، إدارة المدراء،
-    # النسخة الاحتياطية) محميّة بـ require_owner مش has_perm.
-    if user["role"] in ("owner", "admin"):
+    # المالك عنده كل الصلاحيات دايمًا.
+    if user["role"] == "owner":
         return True
+    # المدير بياخد بس الصلاحيات اللي المالك حدّدها له (بعلامة صح).
+    if user["role"] == "admin":
+        try:
+            perms = json.loads(user["permissions"] or "[]")
+        except Exception:
+            perms = []
+        return key in perms
     return False
 
 
@@ -1516,27 +1526,27 @@ AUTH_GET = {
     "/api/admin/marketers": lambda h, u, q: api_admin_marketers(h, u) if has_perm(u, "marketers") else _DENY,
     "/api/admin/groups": lambda h, u, q: api_admin_groups(h, u) if (has_perm(u, "groups") or has_perm(u, "marketers") or has_perm(u, "orders")) else _DENY,
     "/api/admin/products": lambda h, u, q: api_admin_products(h, u) if has_perm(u, "products") else _DENY,
-    "/api/admin/admins": lambda h, u, q: api_admin_list_admins(h, u) if require_owner(u) else _DENY,
-    "/api/admin/pending": lambda h, u, q: api_admin_pending(h, u) if require_owner(u) else _DENY,
+    "/api/admin/admins": lambda h, u, q: api_admin_list_admins(h, u) if has_perm(u, "admins") else _DENY,
+    "/api/admin/pending": lambda h, u, q: api_admin_pending(h, u) if has_perm(u, "pending") else _DENY,
     "/api/admin/product-stats": lambda h, u, q: api_product_stats(h, u, q) if has_perm(u, "products") else _DENY,
     "/api/admin/suppliers": lambda h, u, q: api_admin_suppliers(h, u) if has_perm(u, "products") else _DENY,
     "/api/admin/analytics": lambda h, u, q: api_admin_analytics(h, u, q) if has_perm(u, "orders") else _DENY,
     "/api/my-ref": lambda h, u, q: api_my_ref(h, u),
     "/api/admin/spend-entries": lambda h, u, q: api_admin_spend_entries(h, u, q) if has_perm(u, "products") else _DENY,
-    "/api/admin/backup": lambda h, u, q: api_admin_backup(h, u, q) if require_owner(u) else _DENY,
+    "/api/admin/backup": lambda h, u, q: api_admin_backup(h, u, q) if has_perm(u, "backup") else _DENY,
 }
 AUTH_POST = {
     "/api/logout": api_logout,
-    "/api/admin/set-academy": lambda h, u, b: api_academy_set(h, u, b) if require_owner(u) else _DENY,
+    "/api/admin/set-academy": lambda h, u, b: api_academy_set(h, u, b) if has_perm(u, "academy") else _DENY,
     "/api/orders": api_create_order,
     "/api/withdraw": api_withdraw,
     "/api/change-password": api_change_password,
-    "/api/admin/approve-user": lambda h, u, b: api_admin_approve_user(h, u, b) if require_owner(u) else _DENY,
+    "/api/admin/approve-user": lambda h, u, b: api_admin_approve_user(h, u, b) if has_perm(u, "pending") else _DENY,
     "/api/admin/update-order": lambda h, u, b: api_admin_update_order(h, u, b) if has_perm(u, "orders") else _DENY,
     "/api/admin/update-withdrawal": lambda h, u, b: api_admin_update_withdrawal(h, u, b) if has_perm(u, "withdrawals") else _DENY,
     "/api/admin/add-product": lambda h, u, b: api_admin_add_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/toggle-ban": lambda h, u, b: api_admin_toggle_ban(h, u, b) if has_perm(u, "marketers") else _DENY,
-    "/api/admin/reset-earnings": lambda h, u, b: api_admin_reset_earnings(h, u, b) if require_owner(u) else _DENY,
+    "/api/admin/reset-earnings": lambda h, u, b: api_admin_reset_earnings(h, u, b) if has_perm(u, "reset_earnings") else _DENY,
     "/api/admin/add-supplier": lambda h, u, b: api_admin_add_supplier(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/update-supplier": lambda h, u, b: api_admin_update_supplier(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/delete-supplier": lambda h, u, b: api_admin_delete_supplier(h, u, b) if has_perm(u, "products") else _DENY,
@@ -1549,8 +1559,8 @@ AUTH_POST = {
     "/api/admin/update-product": lambda h, u, b: api_admin_update_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/toggle-product": lambda h, u, b: api_admin_toggle_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/delete-products": lambda h, u, b: api_admin_delete_products(h, u, b) if has_perm(u, "products") else _DENY,
-    "/api/admin/add-admin": lambda h, u, b: api_admin_add_admin(h, u, b) if require_owner(u) else _DENY,
-    "/api/admin/update-admin": lambda h, u, b: api_admin_update_admin(h, u, b) if require_owner(u) else _DENY,
+    "/api/admin/add-admin": lambda h, u, b: api_admin_add_admin(h, u, b) if has_perm(u, "admins") else _DENY,
+    "/api/admin/update-admin": lambda h, u, b: api_admin_update_admin(h, u, b) if has_perm(u, "admins") else _DENY,
     "/api/admin/bulk-update-orders": lambda h, u, b: api_admin_bulk_update(h, u, b) if has_perm(u, "orders") else _DENY,
     "/api/admin/add-spend": lambda h, u, b: api_admin_add_spend(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/delete-spend": lambda h, u, b: api_admin_delete_spend(h, u, b) if has_perm(u, "products") else _DENY,

@@ -7,10 +7,8 @@ let CITIES = [];
 
 function can(key){
   if(!USER) return false;
-  // المالك والمدير: كل الصلاحيات التشغيلية. البنود الحصرية للمالك
-  // (طلبات التسجيل، المدراء، النسخة الاحتياطية) محميّة بـ __owner__ في القائمة.
-  if(USER.role==="owner"||USER.role==="admin") return true;
-  return (USER.permissions||[]).includes(key);
+  if(USER.role==="owner") return true;           // المالك عنده كل حاجة
+  return (USER.permissions||[]).includes(key);    // المدير حسب الصلاحيات اللي اتحددتله
 }
 function isAdminRole(){ return USER && (USER.role==="admin"||USER.role==="owner"); }
 async function loadCities(){ if(!CITIES.length){ try{ CITIES=(await api("/api/cities")).cities; }catch(e){} } return CITIES; }
@@ -192,7 +190,6 @@ function renderHome() {
     <h2 class="section-title">مميزات المنصة</h2>
     <p class="section-sub">كل اللي تحتاجه الشركة لإدارة الفرق والمبيعات</p>
     <div class="features">
-      ${feature("👥","فرق تحت مديرين","كل مجموعة ومسوّقينها تحت مدير، وكل قائد يشوف أرقام فريقه")}
       ${feature("📊","تقارير وأرباح","نسب التأكيد والتسليم والمرتجع، وأرباح كل منتج بعد الإعلانات")}
       ${feature("🔗","ربط إعلاني بالأكواد","كود لكل منتج لمتابعة صرف ميتا وتيك توك وربح كل منتج")}
       ${feature("📦","إدارة المنتجات والطلبات","إضافة وتعديل وبحث وفلترة وتحديث جماعي للحالات")}
@@ -664,14 +661,14 @@ const ADMIN_MENU = [
   {v:"dashboard", perm:"orders", label:"📊 الإحصائيات"},
   {v:"productstats", perm:"products", label:"📦 إحصائيات المنتجات"},
   {v:"orders", perm:"orders", label:"📋 الطلبات"},
-  {v:"pending", perm:"__owner__", label:"🆕 طلبات التسجيل"},
+  {v:"pending", perm:"pending", label:"🆕 طلبات التسجيل"},
   {v:"products", perm:"products", label:"🛍️ المنتجات"},
   {v:"suppliers", perm:"products", label:"🤝 المورّدين"},
   {v:"groups", perm:"groups", label:"🗂️ المجموعات"},
   {v:"marketers", perm:"marketers", label:"👥 المسوّقين"},
   {v:"withdrawals", perm:"withdrawals", label:"💳 طلبات السحب"},
-  {v:"admins", perm:"__owner__", label:"🛡️ المدراء والصلاحيات"},
-  {v:"backup", perm:"__owner__", label:"💾 نسخة احتياطية"},
+  {v:"admins", perm:"admins", label:"🛡️ المدراء والصلاحيات"},
+  {v:"backup", perm:"backup", label:"💾 نسخة احتياطية"},
   {v:"password", perm:"__always__", label:"🔑 كلمة المرور"},
 ];
 function allowedMenu(){ return ADMIN_MENU.filter(m => m.perm==="__owner__" ? USER.role==="owner" : (m.perm==="__always__" ? true : can(m.perm))); }
@@ -1415,6 +1412,10 @@ async function adminAdmins(){
     <div class="panel"><h2>المدراء الحاليون</h2><div id="adList">...</div></div>`;
   try{
     const d=await api("/api/admin/admins");
+    PERM_CATALOG = d.perm_catalog || {};
+    const permBoxes = (cls, checked) => Object.entries(PERM_CATALOG).map(([k,label])=>
+      `<label style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;font-size:14px">
+        <input type="checkbox" class="${cls}" value="${k}"${(checked&&checked.includes(k))?' checked':''}> ${esc(label)}</label>`).join("");
     $("#addAdminForm").innerHTML=`<form onsubmit="return addAdmin(event)">
       <div class="row-between">
         <div class="field" style="flex:1"><label>الاسم</label><input id="naName" required></div>
@@ -1424,30 +1425,43 @@ async function adminAdmins(){
         <div class="field" style="flex:1"><label>الهاتف</label><input id="naPhone"></div>
         <div style="flex:1">${pwField("naPass","كلمة المرور (6 أحرف+)")}</div>
       </div>
-      <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px;margin:8px 0;font-size:13px;color:#075985">
-        🛡️ المدير بياخد <b>كل الصلاحيات</b> زي المالك (طلبات، تعديل الحالات، تحميل، منتجات، مجموعات، مسوّقين، سحب...) <b>ماعدا</b>: الموافقة على طلبات تسجيل المسوّقين، وإدارة المدراء والصلاحيات، والنسخة الاحتياطية — دي للمالك بس.</div>
-      <button class="btn">➕ إضافة المدير</button>
+      <div class="field"><div class="row-between"><label>الصلاحيات (حدّد بعلامة صح اللي عايز المدير ياخدها بالظبط)</label>
+        <a onclick="toggleAllPerms('naPerm',this)" style="color:var(--blue);cursor:pointer;font-size:13px">تحديد الكل</a></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${permBoxes('naPerm',[])}</div>
+      </div>
+      <button class="btn" style="margin-top:10px">➕ إضافة المدير</button>
     </form>`;
-    $("#adList").innerHTML = d.admins.map(a=>{
-      if(a.role==="owner") return `<div class="row-between" style="padding:12px;border-bottom:1px solid var(--line)">
-        <div><b>${a.name}</b> <span class="badge b-active">المالك</span><br><small class="muted">${a.email}</small></div>
-        <div class="muted">كل الصلاحيات</div></div>`;
-      return `<div class="row-between" style="padding:12px;border-bottom:1px solid var(--line)">
-        <div><b>${a.name}</b> <span class="badge ${a.status==='active'?'b-active':'b-banned'}">${a.status==='active'?'نشط':'موقوف'}</span> <span class="badge b-confirmed">مدير كامل الصلاحيات</span><br><small class="muted">${a.email}</small></div>
-        <div><button class="btn sm ${a.status==='active'?'red':'green'}" onclick="toggleAdminStatus(${a.id},'${a.status==='active'?'banned':'active'}')">${a.status==='active'?'إيقاف':'تفعيل'}</button></div></div>`;
-    }).join("");
+    $("#adList").innerHTML = (d.admins.map(a=>{
+      if(a.role==="owner") return `<div style="padding:12px;border-bottom:1px solid var(--line)">
+        <b>${esc(a.name)}</b> <span class="badge b-active">المالك</span> <span class="muted" style="font-size:13px">— كل الصلاحيات</span><br><small class="muted">${esc(a.email)}</small></div>`;
+      return `<div style="padding:14px 12px;border-bottom:1px solid var(--line)">
+        <div class="row-between">
+          <div><b>${esc(a.name)}</b> <span class="badge ${a.status==='active'?'b-active':'b-banned'}">${a.status==='active'?'نشط':'موقوف'}</span><br><small class="muted">${esc(a.email)}</small></div>
+          <button class="btn sm ${a.status==='active'?'red':'green'}" onclick="toggleAdminStatus(${a.id},'${a.status==='active'?'banned':'active'}')">${a.status==='active'?'إيقاف':'تفعيل'}</button>
+        </div>
+        <div class="${'ep-'+a.id}-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${permBoxes('ep-'+a.id, a.permissions||[])}</div>
+        <button class="btn gold sm" style="margin-top:8px" onclick="saveAdminPerms(${a.id})">💾 حفظ الصلاحيات</button>
+      </div>`;
+    }).join("")) || `<div class="empty">لا يوجد مدراء بعد</div>`;
   }catch(e){ $("#adList").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+function toggleAllPerms(cls, el){
+  const boxes=document.querySelectorAll("."+cls);
+  const on=[...boxes].some(b=>!b.checked);
+  boxes.forEach(b=>b.checked=on);
+  if(el) el.textContent = on ? "إلغاء تحديد الكل" : "تحديد الكل";
 }
 async function addAdmin(e){
   e.preventDefault();
+  const perms=[...document.querySelectorAll(".naPerm:checked")].map(x=>x.value);
   try{
-    await api("/api/admin/add-admin",{method:"POST",body:{name:$("#naName").value,email:$("#naEmail").value,phone:$("#naPhone").value,password:$("#naPass").value,permissions:[]}});
+    await api("/api/admin/add-admin",{method:"POST",body:{name:$("#naName").value,email:$("#naEmail").value,phone:$("#naPhone").value,password:$("#naPass").value,permissions:perms}});
     toast("تم إضافة المدير ✅"); adminAdmins();
   }catch(err){ $("#adAlert").innerHTML=`<div class="alert err">${err.message}</div>`; }
   return false;
 }
 async function saveAdminPerms(id){
-  const perms=[...$("#perms-"+id).querySelectorAll("input[value]:checked")].map(x=>x.value);
+  const perms=[...document.querySelectorAll(".ep-"+id+":checked")].map(x=>x.value);
   try{ await api("/api/admin/update-admin",{method:"POST",body:{user_id:id,permissions:perms}}); toast("تم حفظ الصلاحيات ✅"); }
   catch(e){ toast(e.message); }
 }
@@ -1464,7 +1478,7 @@ function renderFooter(){
   if ($("#ftr")) return;
   const f=document.createElement("footer"); f.id="ftr";
   f.innerHTML=`<div class="logo" style="font-size:26px;font-weight:800;justify-content:center;color:#fff;display:flex;gap:6px;align-items:center">
-      <span>🛒</span><span style="color:#fff">Dinar</span><span style="color:var(--gold)">Hub</span></div>
+      <span>🛒</span><span><span style="color:#fff">Dinar</span><span style="color:var(--gold)">Hub</span></span></div>
     <p>Your Business. One Hub. — منصة واحدة.. كل فرص التجارة في مكان واحد</p>
     <p>© DinarHub 2026</p>`;
   document.body.appendChild(f);
@@ -1474,7 +1488,7 @@ function renderFooter(){
 let PSTORE = { ref:"", products:[], cart:{} };
 async function renderRefStore(ref){
   app.innerHTML = `<section class="hero" style="padding:30px 16px"><div class="hero-in" style="grid-template-columns:1fr;max-width:900px;text-align:center"><div>
-    <div class="logo" style="font-size:30px;font-weight:800;justify-content:center;color:#fff;display:flex;gap:6px;margin-bottom:8px"><span>🛒</span><span>Dinar</span><span style="color:var(--gold)">Hub</span></div>
+    <div class="logo" style="font-size:30px;font-weight:800;justify-content:center;color:#fff;display:flex;gap:6px;margin-bottom:8px"><span>🛒</span><span><span>Dinar</span><span style="color:var(--gold)">Hub</span></span></div>
     <div id="refStoreHead" class="muted" style="color:#fff">...</div>
   </div></div></section>
   <section class="wrap" style="max-width:1100px;margin:auto;padding:20px 16px"><div id="refGrid"><div class="empty">جارِ التحميل...</div></div></section>`;
