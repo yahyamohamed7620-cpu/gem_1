@@ -452,13 +452,21 @@ async function dashWallet() {
     const s = await api("/api/stats");
     m.innerHTML = `
     <div class="panel"><h2 style="margin:0">💰 أرباحي</h2></div>
+    <h3 style="margin:4px 2px 2px;color:var(--muted);font-size:14px">البونص الثابت (بالجنيه)</h3>
     <div class="cards" style="grid-template-columns:repeat(2,1fr)">
-      <div class="kpi green"><small>إجمالي البونص (أوردرات مُسلّمة)</small><b>${eg(s.total_earned)} جنيه</b></div>
+      <div class="kpi green"><small>بونص مُحصّل (أوردرات مُسلّمة)</small><b>${eg(s.total_earned)} جنيه</b></div>
       <div class="kpi orange"><small>بونص متوقّع (تحت التسليم)</small><b>${eg(s.pending_commission)} جنيه</b></div>
     </div>
-    <div class="panel">
-      <p style="margin:0 0 6px">بتكسب بونص ثابت على كل أوردر يتحوّل لحالة <b>«تم التسليم»</b> (${eg(s.delivered)} أوردر متسلّم).</p>
-      <p class="muted" style="margin:0">البونص بيتجمّع هنا، وبيتصرفلك <b>آخر الشهر مع الراتب</b> — مش محتاج تطلب سحب.</p>
+    <h3 style="margin:14px 2px 2px;color:var(--muted);font-size:14px">هامش الدروبشيبينج (بالدينار)</h3>
+    <div class="cards" style="grid-template-columns:repeat(2,1fr)">
+      <div class="kpi green"><small>هامش مُحصّل (أوردرات مُسلّمة)</small><b>${kd(s.margin_earned||0)} د.ك</b></div>
+      <div class="kpi orange"><small>هامش متوقّع (تحت التسليم)</small><b>${kd(s.margin_pending||0)} د.ك</b></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <p style="margin:0 0 6px">بتكسب حاجتين على كل أوردر يتحوّل لحالة <b>«تم التسليم»</b> (${eg(s.delivered)} أوردر متسلّم):</p>
+      <p style="margin:0 0 4px">• <b>بونص ثابت</b> بالجنيه على كل أوردر.</p>
+      <p style="margin:0 0 6px">• <b>هامش ربح</b> بالدينار = الفرق اللي بتزوّده فوق السعر الأساسي وقت تسجيل الأوردر.</p>
+      <p class="muted" style="margin:0">البونص بيتصرفلك <b>آخر الشهر مع الراتب</b>، والهامش بتحصّله من أرباح البيع.</p>
     </div>`;
   } catch (e) { m.innerHTML = `<div class="empty">${e.message}</div>`; }
 }
@@ -481,25 +489,45 @@ async function openOrder() {
   $("#orderModal").classList.add("show");
 }
 function closeOrder() { $("#orderModal").classList.remove("show"); }
+function baseLine(it){ return linePrice(it.product, it.qty); }
+function setSellPrice(pid, v){
+  const base = baseLine(CART[pid]);
+  let x = parseFloat(v);
+  if (isNaN(x) || x < base) x = base;
+  CART[pid].price = Math.round(x*1000)/1000;
+  renderCart();
+}
 function renderCart() {
   const items = Object.values(CART);
+  let marginTotal = 0;
   $("#cartItems").innerHTML = items.map(it => {
     const p = it.product;
-    const lp = linePrice(p, it.qty);
-    const offerNote = (p.offers||[]).find(o=>Number(o.qty)===Number(it.qty)) ? `<span style="color:var(--orange)">عرض</span>` : "";
-    return `<div class="row-between" style="padding:10px;border-bottom:1px solid var(--line)">
-      <div style="flex:1"><b>${isImg(p.image)?"🖼️":p.image} ${p.name}</b><br><small class="muted">${kd(p.sell_price)} د.ك/قطعة ${offerNote}</small></div>
-      <div class="qty">
-        <button type="button" onclick="chQty(${p.id},-1)">−</button><span>${it.qty}</span>
-        <button type="button" onclick="chQty(${p.id},1)">+</button>
+    const base = baseLine(it);
+    if (it.price == null || it.price < base) it.price = base;   // السعر الأساسي هو الحد الأدنى
+    const margin = Math.round((it.price - base)*1000)/1000;
+    marginTotal += margin;
+    const offerNote = (p.offers||[]).find(o=>Number(o.qty)===Number(it.qty)) ? `<span style="color:var(--gold)">عرض</span>` : "";
+    return `<div style="padding:12px 10px;border-bottom:1px solid var(--line)">
+      <div class="row-between">
+        <div style="flex:1"><b>${isImg(p.image)?"🖼️":p.image} ${p.name}</b><br><small class="muted">السعر الأساسي: ${kd(base)} د.ك ${offerNote}</small></div>
+        <div class="qty">
+          <button type="button" onclick="chQty(${p.id},-1)">−</button><span>${it.qty}</span>
+          <button type="button" onclick="chQty(${p.id},1)">+</button>
+        </div>
+        <button type="button" class="btn red sm" onclick="rmCart(${p.id})">حذف</button>
       </div>
-      <div style="width:90px;text-align:left;font-weight:700">${kd(lp)} د.ك</div>
-      <button type="button" class="btn red sm" onclick="rmCart(${p.id})">حذف</button>
+      <div class="row-between" style="margin-top:8px;gap:10px;align-items:center">
+        <label style="font-size:13px;color:var(--muted)">سعر البيع للعميل</label>
+        <input type="number" step="0.001" min="${base}" value="${kd(it.price)}"
+               onchange="setSellPrice(${p.id}, this.value)"
+               style="width:130px;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-weight:700">
+        <span style="font-size:13px">هامشك: <b style="color:var(--green)">${kd(margin)} د.ك</b></span>
+      </div>
     </div>`;
   }).join("");
   recalc();
 }
-function chQty(pid, d) { CART[pid].qty = Math.max(1, CART[pid].qty + d); renderCart(); updateCartCount(); }
+function chQty(pid, d) { CART[pid].qty = Math.max(1, CART[pid].qty + d); CART[pid].price = baseLine(CART[pid]); renderCart(); updateCartCount(); }
 function rmCart(pid) { delete CART[pid]; updateCartCount(); if(!Object.keys(CART).length){closeOrder();go("products");return;} renderCart(); }
 function currentDelivery(){
   const city = $("#custCity") ? $("#custCity").value.trim() : "";
@@ -516,12 +544,18 @@ function onCityChange(){
   recalc();
 }
 function recalc() {
-  let sub = 0;
-  Object.values(CART).forEach(it => { sub += linePrice(it.product, it.qty); });
+  let sub = 0, margin = 0;
+  Object.values(CART).forEach(it => {
+    const base = baseLine(it);
+    const price = (it.price != null && it.price >= base) ? it.price : base;
+    sub += price; margin += (price - base);
+  });
   const del = currentDelivery();
   $("#ordSub").textContent = kd(sub);
   $("#ordDel").textContent = kd(del);
   $("#ordTotal").textContent = kd(sub + del);
+  const mEl = $("#ordMargin");
+  if (mEl) mEl.textContent = kd(margin);
 }
 async function submitOrder(e) {
   e.preventDefault();
@@ -530,7 +564,7 @@ async function submitOrder(e) {
     $("#orderAlert").innerHTML = `<div class="alert err">رقم الهاتف لازم يكون أرقام فقط و8 أرقام على الأقل</div>`;
     return false;
   }
-  const items = Object.values(CART).map(it => ({ product_id: it.product.id, qty: it.qty }));
+  const items = Object.values(CART).map(it => ({ product_id: it.product.id, qty: it.qty, price: it.price }));
   try {
     const d = await api("/api/orders", { method:"POST", body:{
       items, customer:{ name:$("#custName").value.trim(), phone,
@@ -554,6 +588,11 @@ function showOrderSuccess(d) {
         <div class="row-between"><span>سعر المنتجات</span><b>${kd(sub)} د.ك</b></div>
         <div class="row-between"><span>التوصيل</span><b>${kd(d.delivery)} د.ك</b></div>
         <div class="row-between" style="font-size:18px;color:var(--orange);border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><span>الإجمالي</span><b>${kd(d.total)} د.ك</b></div>
+      </div>
+      <div style="background:#eefdf3;border:1px solid #bbf7d0;border-radius:12px;padding:12px 16px;margin:0 auto 14px;max-width:360px;text-align:right">
+        <div class="row-between"><span>بونص الأوردر</span><b>${eg(d.bonus||0)} جنيه</b></div>
+        <div class="row-between"><span>هامش ربحك</span><b>${kd(d.margin||0)} د.ك</b></div>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">بتتصرفلك لما الأوردر يتحوّل «تم التسليم».</p>
       </div>
       <p style="color:var(--green);font-weight:700;margin:6px 0 16px">🚚 التوصيل خلال 24 ساعة</p>
       <button class="btn green" onclick="closeOrderSuccess()" style="min-width:160px;justify-content:center">تمام</button>

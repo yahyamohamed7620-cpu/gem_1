@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS orders (
     total         REAL NOT NULL,         -- إجمالي سعر بيع المنتجات (بدون توصيل)
     commission    REAL NOT NULL,         -- إجمالي ربح المسوّق من الطلب
     notes         TEXT,                  -- ملاحظات العميل (اختيارية)
+    margin        REAL NOT NULL DEFAULT 0, -- هامش ربح المسوّق (دروبشيبينج) بالدينار
     status        TEXT NOT NULL DEFAULT 'pending',  -- pending | confirmed | shipped | delivered | cancelled
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -173,6 +174,7 @@ def migrate(conn):
     add("orders", "zone", "TEXT")
     add("orders", "delivery", "REAL NOT NULL DEFAULT 0")
     add("orders", "notes", "TEXT")
+    add("orders", "margin", "REAL NOT NULL DEFAULT 0")  # هامش ربح المسوّق (دروبشيبينج) بالدينار
     add("products", "wholesale_price", "REAL NOT NULL DEFAULT 0")
     add("products", "sell_price", "REAL NOT NULL DEFAULT 0")
     add("products", "offers", "TEXT NOT NULL DEFAULT '[]'")

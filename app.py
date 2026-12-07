@@ -247,6 +247,7 @@ def api_create_order(handler, user, body):
     conn = get_conn()
     subtotal = 0.0
     total_wholesale = 0.0
+    margin_total = 0.0
     prepared = []
     for it in items:
         p = conn.execute("SELECT * FROM products WHERE id=? AND active=1", (it.get("product_id"),)).fetchone()
@@ -257,30 +258,41 @@ def api_create_order(handler, user, body):
         if p["stock"] < qty:
             conn.close()
             return 400, {"error": f"الكمية غير متوفرة لـ «{p['name']}»"}
-        lp = line_price(p, qty)                       # إجمالي سعر بيع السطر (يراعي عروض الكمية)
+        base_lp = line_price(p, qty)                  # السعر الأساسي للسطر (يراعي عروض الكمية)
         lw = float(p["wholesale_price"]) * qty        # إجمالي جملة السطر
-        subtotal += lp
+        # سعر البيع اللي حدده المسوّق (دروبشيبينج). لازم ≥ السعر الأساسي
+        try:
+            cust_lp = float(it.get("price")) if it.get("price") not in (None, "") else base_lp
+        except (TypeError, ValueError):
+            cust_lp = base_lp
+        if cust_lp < base_lp - 0.001:
+            conn.close()
+            return 400, {"error": f"سعر البيع لـ «{p['name']}» لا يقل عن السعر الأساسي ({base_lp:.3f})"}
+        line_margin = round(cust_lp - base_lp, 3)     # هامش ربح المسوّق على السطر
+        subtotal += cust_lp
         total_wholesale += lw
-        prepared.append((p, qty, lp, lw))
+        margin_total += line_margin
+        prepared.append((p, qty, cust_lp, lw, line_margin))
 
-    # بونص ثابت لكل أوردر (افتراضي 5)، بيتصرف للمسوّق لما الأوردر يتسلّم
-    profit = order_bonus()
+    # البونص الثابت (بالجنيه) يُخزَّن في commission، وهامش الدروبشيبينج (بالدينار) في margin
+    profit = round(order_bonus(), 3)
+    margin_total = round(margin_total, 3)
 
     grp = conn.execute("SELECT group_id FROM users WHERE id=?", (user["id"],)).fetchone()
     group_id = grp["group_id"] if grp else None
     cur = conn.execute(
         """INSERT INTO orders (marketer_id,group_id,customer_name,customer_phone,customer_address,
-               governorate,area,zone,delivery,total,commission,notes)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+               governorate,area,zone,delivery,total,commission,notes,margin)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (user["id"], group_id, name, phone, address,
-         cust.get("governorate", ""), city, zone, delivery, subtotal, profit, notes),
+         cust.get("governorate", ""), city, zone, delivery, subtotal, profit, notes, margin_total),
     )
     oid = cur.lastrowid
-    for p, qty, lp, lw in prepared:
+    for p, qty, lp, lw, line_margin in prepared:
         conn.execute(
             """INSERT INTO order_items (order_id,product_id,product_name,qty,sell_price,commission,wholesale)
                VALUES (?,?,?,?,?,?,?)""",
-            (oid, p["id"], p["name"], qty, lp, 0.0, lw),
+            (oid, p["id"], p["name"], qty, lp, line_margin, lw),
         )
         conn.execute("UPDATE products SET stock = stock - ? WHERE id=?", (qty, p["id"]))
     prefix = group_prefix(conn, group_id)
@@ -288,7 +300,8 @@ def api_create_order(handler, user, body):
     conn.close()
     grand = subtotal + delivery
     return 200, {"ok": True, "order_id": oid, "code": order_code(oid, prefix), "subtotal": round(subtotal, 3),
-                 "delivery": round(delivery, 3), "total": round(grand, 3), "zone": zone}
+                 "delivery": round(delivery, 3), "total": round(grand, 3), "zone": zone,
+                 "bonus": round(order_bonus(), 3), "margin": round(margin_total, 3), "profit": profit}
 
 
 def api_my_orders(handler, user):
@@ -320,6 +333,14 @@ def api_stats(handler, user):
     earned = conn.execute(
         "SELECT COALESCE(SUM(amount),0) s FROM commissions WHERE marketer_id=?", (user["id"],)
     ).fetchone()["s"]
+    # هامش الدروبشيبينج (بالدينار): المتصرف = الأوردرات المسلّمة، المتوقّع = تحت التسليم
+    margin_earned = conn.execute(
+        "SELECT COALESCE(SUM(margin),0) s FROM orders WHERE marketer_id=? AND status='delivered'", (user["id"],)
+    ).fetchone()["s"]
+    margin_pending = conn.execute(
+        "SELECT COALESCE(SUM(margin),0) s FROM orders WHERE marketer_id=? AND status IN ('pending','confirmed','postponed','shipped')",
+        (user["id"],),
+    ).fetchone()["s"]
     u = conn.execute("SELECT balance FROM users WHERE id=?", (user["id"],)).fetchone()
     conn.close()
     return 200, {
@@ -328,6 +349,8 @@ def api_stats(handler, user):
         "pending_commission": round(pending_comm, 3),
         "total_earned": round(earned, 3),
         "balance": round(u["balance"], 3),
+        "margin_earned": round(margin_earned, 3),
+        "margin_pending": round(margin_pending, 3),
     }
 
 
