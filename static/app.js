@@ -74,12 +74,25 @@ function syncNav() {
 function openAuth(mode) { $("#authModal").classList.add("show"); switchAuth(mode); }
 function closeAuth() { $("#authModal").classList.remove("show"); $("#authAlert").innerHTML = ""; }
 function switchAuth(mode) {
-  const login = mode === "login";
+  const login = mode === "login", forgot = mode === "forgot";
   $("#tabLogin").classList.toggle("active", login);
-  $("#tabReg").classList.toggle("active", !login);
+  $("#tabReg").classList.toggle("active", mode === "register");
   $("#loginForm").classList.toggle("hidden", !login);
-  $("#regForm").classList.toggle("hidden", login);
+  $("#regForm").classList.toggle("hidden", mode !== "register");
+  const ff = $("#forgotForm"); if (ff) ff.classList.toggle("hidden", !forgot);
   $("#authAlert").innerHTML = "";
+}
+async function doForgot(e) {
+  e.preventDefault();
+  try {
+    const r = await api("/api/forgot-password", { method:"POST", body:{
+      email:$("#fpEmail").value.trim(), phone:$("#fpPhone").value.trim(), password:$("#fpPass").value }});
+    $("#authAlert").innerHTML = `<div class="alert ok">${r.message||'تم تغيير كلمة المرور ✅'}</div>`;
+    switchAuth("login");
+    $("#authAlert").innerHTML = `<div class="alert ok">تم تغيير كلمة المرور ✅ سجّل الدخول دلوقتي</div>`;
+    $("#loginEmail").value = $("#fpEmail").value.trim();
+  } catch (err) { $("#authAlert").innerHTML = `<div class="alert err">${err.message}</div>`; }
+  return false;
 }
 function authErr(msg) { $("#authAlert").innerHTML = `<div class="alert err">${msg}</div>`; }
 

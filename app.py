@@ -72,6 +72,30 @@ def api_register(handler, body):
     return 200, {"pending": True, "message": "تم التسجيل بنجاح! حسابك قيد المراجعة من الإدارة، هيتفعّل بعد الموافقة."}
 
 
+def api_forgot_password(handler, body):
+    """استرجاع كلمة المرور ذاتيًا: بمطابقة الإيميل + رقم الهاتف المسجّل على الحساب."""
+    email = (body.get("email") or "").strip().lower()
+    phone = (body.get("phone") or "").strip()
+    newp = body.get("password") or ""
+    if not email or not phone or len(newp) < 6:
+        return 400, {"error": "البيانات ناقصة أو كلمة المرور أقل من 6 أحرف"}
+    phd = "".join(c for c in phone if c.isdigit())
+    conn = get_conn()
+    try:
+        u = conn.execute("SELECT id, phone FROM users WHERE lower(email)=?", (email,)).fetchone()
+        if not u:
+            return 404, {"error": "مفيش حساب بالإيميل ده"}
+        reg = "".join(c for c in (u["phone"] or "") if c.isdigit())
+        if not reg or reg != phd:
+            return 403, {"error": "رقم الهاتف لا يطابق المسجّل على الحساب. تواصل مع الإدارة."}
+        conn.execute("UPDATE users SET password=? WHERE id=?", (hash_password(newp), u["id"]))
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+        conn.commit()
+        return 200, {"ok": True, "message": "تم تغيير كلمة المرور، تقدر تسجّل الدخول دلوقتي"}
+    finally:
+        conn.close()
+
+
 # حماية من تخمين كلمة المرور (brute-force)
 _login_attempts = {}
 
@@ -1407,7 +1431,7 @@ def api_admin_reset_password(handler, user, body):
 
 # ------------------------- التوجيه (Routing) -------------------------
 PUBLIC_POST = {"/api/register": api_register, "/api/login": api_login,
-               "/api/public-order": api_public_order}
+               "/api/public-order": api_public_order, "/api/forgot-password": api_forgot_password}
 PUBLIC_GET = {"/api/cities": api_cities, "/api/ref-info": api_ref_info,
               "/api/track": api_track_order}
 
