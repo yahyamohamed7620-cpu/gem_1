@@ -1,6 +1,7 @@
 /* ================= الحالة ================= */
 let TOKEN = localStorage.getItem("token") || null;
-let USER = JSON.parse(localStorage.getItem("user") || "null");
+let USER = null;
+try { USER = JSON.parse(localStorage.getItem("user") || "null"); } catch(e) { USER = null; localStorage.removeItem("user"); }
 let PRODUCTS = [];
 let CART = {}; // {product_id: {product, qty}}
 let CITIES = [];
