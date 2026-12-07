@@ -3,3 +3,5 @@ __pycache__/
 ecomerg.db
 server.log
 static/uploads/
+backups/
+backup-*.db

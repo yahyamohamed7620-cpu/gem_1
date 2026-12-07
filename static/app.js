@@ -140,6 +140,7 @@ async function go(route) {
   if (route === "home") return renderHome();
   if (route === "products") return renderProducts();
   if (route === "academy") return renderAcademy();
+  if (route === "track") return renderTrack();
   if (route === "dashboard") {
     if (!USER) return openAuth("login");
     return isAdminRole() ? renderAdmin() : renderDashboard();
@@ -376,6 +377,7 @@ async function renderDashboard() {
       <a onclick="go('products')">🛍️ المنتجات</a>
       <a onclick="openOrder()">➕ طلب جديد</a>
       <a onclick="dashView('wallet')" id="nv-wallet">💰 أرباحي</a>
+      <a onclick="dashView('ref')" id="nv-ref">🔗 رابط الإحالة</a>
       <a onclick="dashView('password')" id="nv-password">🔑 كلمة المرور</a>
     </aside>
     <div id="dashMain"></div>
@@ -384,13 +386,44 @@ async function renderDashboard() {
 }
 function dashView(v) {
   DASH_VIEW = v;
-  ["overview","orders","wallet","password"].forEach(x=>{
+  ["overview","orders","wallet","ref","password"].forEach(x=>{
     const el=$("#nv-"+x); if(el) el.classList.toggle("active",x===v);
   });
   if (v === "overview") dashOverview();
   if (v === "orders") dashOrders();
   if (v === "wallet") dashWallet();
+  if (v === "ref") dashRef();
   if (v === "password") $("#dashMain").innerHTML = passwordFormHTML();
+}
+async function dashRef(){
+  const m=$("#dashMain");
+  m.innerHTML=`<div class="panel"><h2>🔗 رابط الإحالة</h2><div id="refBody"><div class="empty">...</div></div></div>`;
+  try{
+    const r=await api("/api/my-ref");
+    const link=location.origin+"/?ref="+r.ref_code;
+    $("#refBody").innerHTML=`
+      <p>ده رابط الإحالة الخاص بيك. شاركه مع عملائك — أي أوردر يتعمل من خلاله بيتسجّل عليك تلقائي وتكسب عليه.</p>
+      <div class="field"><label>رابطك</label>
+        <div style="display:flex;gap:8px">
+          <input id="refLink" value="${esc(link)}" readonly style="flex:1;padding:10px;border:1.5px solid var(--line);border-radius:8px;direction:ltr;text-align:left">
+          <button class="btn" onclick="copyRef()">📋 نسخ</button>
+        </div>
+      </div>
+      <div class="field"><label>كود الإحالة</label><b style="font-size:20px;color:var(--gold);letter-spacing:2px">${esc(r.ref_code)}</b></div>
+      <div class="cards" style="grid-template-columns:repeat(2,1fr);margin-top:8px">
+        <div class="kpi green"><small>أوردرات جت عبر رابطك</small><b>${r.via_ref_orders||0}</b></div>
+        <div class="kpi"><small>شارك الرابط على</small><b style="font-size:15px">واتساب / فيسبوك / إنستا</b></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn green" target="_blank" href="https://wa.me/?text=${encodeURIComponent('اطلب دلوقتي من هنا: '+link)}">واتساب</a>
+        <a class="btn gold" onclick="copyRef()">انسخ وشارك</a>
+      </div>`;
+  }catch(e){ $("#refBody").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+function copyRef(){
+  const el=$("#refLink"); if(!el) return;
+  el.select(); el.setSelectionRange(0,9999);
+  navigator.clipboard?.writeText(el.value).then(()=>toast("اتنسخ الرابط ✅"),()=>toast("انسخه يدوي"));
 }
 async function dashOverview() {
   DASH_LOADER = loadMarketerDash;
@@ -610,6 +643,7 @@ const ADMIN_MENU = [
   {v:"orders", perm:"orders", label:"📋 الطلبات"},
   {v:"pending", perm:"__owner__", label:"🆕 طلبات التسجيل"},
   {v:"products", perm:"products", label:"🛍️ المنتجات"},
+  {v:"suppliers", perm:"products", label:"🤝 المورّدين"},
   {v:"groups", perm:"groups", label:"🗂️ المجموعات"},
   {v:"marketers", perm:"marketers", label:"👥 المسوّقين"},
   {v:"withdrawals", perm:"withdrawals", label:"💳 طلبات السحب"},
@@ -644,6 +678,7 @@ function adminView(v) {
   if (v==="withdrawals") adminWithdrawals();
   if (v==="marketers") adminMarketers();
   if (v==="products") adminProducts();
+  if (v==="suppliers") adminSuppliers();
   if (v==="admins") adminAdmins();
   if (v==="backup") adminBackup();
   if (v==="password") adminPassword();
@@ -1070,10 +1105,18 @@ async function adminMarketers() {
         <td>${eg(u.balance)} جنيه</td><td><span class="badge b-${u.status}">${u.status==="active"?"نشط":"محظور"}</span></td>
         <td style="white-space:nowrap">
           <button class="btn ${u.status==="active"?"red":"green"} sm" onclick="toggleBan(${u.id})">${u.status==="active"?"حظر":"فك الحظر"}</button>
+          <button class="btn gray sm" onclick="resetPassword(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">🔑 باسورد</button>
           ${isOwner?`<button class="btn gray sm" onclick="resetEarnings(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">تصفير الأرباح</button>`:""}
         </td></tr>`).join("")}
     </tbody></table>${groups.length?"":`<p class="muted" style="margin-top:12px">اعمل مجموعات أولاً من قسم «المجموعات» عشان تقدر تعيّن المسوّقين.</p>`}` : `<div class="empty">لا يوجد مسوّقين</div>`;
   } catch(e){ $("#aM").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+async function resetPassword(uid, name){
+  const np = prompt(`كلمة مرور جديدة للمسوّق «${name}» (6 أحرف على الأقل):`);
+  if(np===null) return;
+  if(np.length<6){ toast("كلمة المرور قصيرة"); return; }
+  try{ await api("/api/admin/reset-password",{method:"POST",body:{user_id:uid,password:np}});
+    toast("تم تعيين كلمة المرور ✅ — بلّغها للمسوّق"); }catch(e){ toast(e.message); }
 }
 async function resetEarnings(uid, name){
   const who = uid ? `المسوّق «${name}»` : "كل المسوّقين";
@@ -1091,6 +1134,55 @@ async function toggleBan(id){
     toast(r.status==="banned"?"تم الحظر":"تم فك الحظر"); adminMarketers(); } catch(e){ toast(e.message); }
 }
 // ===== إدارة المنتجات =====
+let SUPPLIERS = [];
+async function loadSuppliers(){ try{ SUPPLIERS=(await api("/api/admin/suppliers")).suppliers; }catch(e){ SUPPLIERS=[]; } return SUPPLIERS; }
+async function adminSuppliers(){
+  const m=$("#dashMain");
+  m.innerHTML=`<div class="panel">
+    <h2>🤝 إضافة مورّد</h2><div id="supAlert"></div>
+    <form onsubmit="return addSupplier(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="field" style="margin:0"><label>اسم المورّد</label><input id="supName" required></div>
+      <div class="field" style="margin:0"><label>الهاتف</label><input id="supPhone" type="tel"></div>
+      <div class="field" style="margin:0"><label>الشركة/المصدر</label><input id="supCompany"></div>
+      <div class="field" style="margin:0"><label>ملاحظات</label><input id="supNotes"></div>
+      <div style="grid-column:1/-1"><button class="btn">➕ إضافة المورّد</button></div>
+    </form>
+  </div>
+  <div class="panel"><h2>قائمة المورّدين</h2><div id="supList">...</div></div>`;
+  try{
+    await loadSuppliers();
+    $("#supList").innerHTML = SUPPLIERS.length ? `<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>الشركة</th><th>المنتجات</th><th>ملاحظات</th><th>إجراء</th></tr></thead><tbody>
+      ${SUPPLIERS.map(s=>`<tr>
+        <td>#${s.id}</td><td><b>${esc(s.name)}</b></td><td class="muted" style="direction:ltr">${esc(s.phone||'—')}</td>
+        <td>${esc(s.company||'—')}</td><td><span class="badge b-confirmed">${s.products_count} منتج</span></td>
+        <td class="muted">${esc(s.notes||'')}</td>
+        <td style="white-space:nowrap">
+          <button class="btn gray sm" onclick='editSupplier(${JSON.stringify(s)})'>تعديل</button>
+          <button class="btn red sm" onclick="delSupplier(${s.id})">حذف</button>
+        </td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">لا يوجد مورّدين بعد</div>`;
+  }catch(e){ $("#supList").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+async function addSupplier(e){
+  e.preventDefault();
+  try{ await api("/api/admin/add-supplier",{method:"POST",body:{name:$("#supName").value,phone:$("#supPhone").value,company:$("#supCompany").value,notes:$("#supNotes").value}});
+    toast("تمت إضافة المورّد ✅"); adminSuppliers();
+  }catch(err){ $("#supAlert").innerHTML=`<div class="alert err">${err.message}</div>`; }
+  return false;
+}
+function editSupplier(s){
+  const name=prompt("اسم المورّد:",s.name); if(name===null) return;
+  const phone=prompt("الهاتف:",s.phone||""); if(phone===null) return;
+  const company=prompt("الشركة/المصدر:",s.company||""); if(company===null) return;
+  const notes=prompt("ملاحظات:",s.notes||""); if(notes===null) return;
+  api("/api/admin/update-supplier",{method:"POST",body:{id:s.id,name,phone,company,notes}})
+    .then(()=>{toast("تم التحديث ✅");adminSuppliers();}).catch(e=>toast(e.message));
+}
+function delSupplier(id){
+  if(!confirm("متأكد من حذف المورّد؟ المنتجات المرتبطة بيه هتفضل موجودة من غير مورّد.")) return;
+  api("/api/admin/delete-supplier",{method:"POST",body:{id}})
+    .then(()=>{toast("اتحذف ✅");adminSuppliers();}).catch(e=>toast(e.message));
+}
 async function adminProducts(){
   const m=$("#dashMain");
   m.innerHTML=`<div class="panel">
@@ -1170,6 +1262,11 @@ function adminProductForm(p){
         <div class="field" style="flex:1"><label>🏷️ سعر البيع (يظهر للمسوّق)</label><input id="apSell" type="number" step="0.001" value="${edit?p.sell_price:''}" required></div>
         <div class="field" style="flex:1"><label>المخزون</label><input id="apStock" type="number" value="${edit?p.stock:100}" required></div>
       </div>
+      <div class="field"><label>🤝 المورّد (اختياري)</label>
+        <select id="apSupplier" style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px">
+          <option value="">— بدون مورّد —</option>
+        </select>
+      </div>
       <div class="field"><label>🎁 عروض الكمية (اختياري) — السعر الإجمالي للكمية</label>
         <div class="row-between" style="gap:10px">
           <div style="flex:1"><small class="muted">سعر القطعتين</small><input id="apOff2" type="number" step="0.001" value="${edit?offVal(p,2):''}" placeholder="إجمالي ٢ قطعة"></div>
@@ -1180,6 +1277,13 @@ function adminProductForm(p){
       <button class="btn">${edit?'حفظ التعديلات':'إضافة المنتج'}</button>
     </form></div>`;
   renderImgStrip();
+  fillSupplierSelect(edit ? p.supplier_id : null);
+}
+async function fillSupplierSelect(selId){
+  const sel=$("#apSupplier"); if(!sel) return;
+  const sups = SUPPLIERS.length ? SUPPLIERS : await loadSuppliers();
+  sel.innerHTML = `<option value="">— بدون مورّد —</option>` +
+    sups.map(s=>`<option value="${s.id}" ${Number(selId)===s.id?'selected':''}>${esc(s.name)}</option>`).join("");
 }
 function offVal(p, q){ const o=(p.offers||[]).find(x=>Number(x.qty)===q); return o?o.price:''; }
 
@@ -1233,7 +1337,8 @@ async function saveProduct(e, editId){
     name:$("#apName").value, code:$("#apCode")?$("#apCode").value:"", description:$("#apDesc").value,
     category: JSON.stringify([...document.querySelectorAll(".apCatChk:checked")].map(x=>x.value)),
     images: UPLOADED_IMGS, image: UPLOADED_IMGS[0] || "📦",
-    sell_price:$("#apSell").value, offers, stock:$("#apStock").value };
+    sell_price:$("#apSell").value, offers, stock:$("#apStock").value,
+    supplier_id: ($("#apSupplier")&&$("#apSupplier").value) || null };
   const wEl=$("#apWholesale"); if(wEl) body.wholesale_price=wEl.value;
   try{
     if(editId){ body.id=editId; await api("/api/admin/update-product",{method:"POST",body});
@@ -1311,9 +1416,150 @@ function renderFooter(){
   document.body.appendChild(f);
 }
 
+/* ================= متجر الإحالة العام ================= */
+let PSTORE = { ref:"", products:[], cart:{} };
+async function renderRefStore(ref){
+  app.innerHTML = `<section class="hero" style="padding:30px 16px"><div class="hero-in" style="grid-template-columns:1fr;max-width:900px;text-align:center"><div>
+    <div class="logo" style="font-size:30px;font-weight:800;justify-content:center;color:#fff;display:flex;gap:6px;margin-bottom:8px"><span>🛒</span><span>Dinar</span><span style="color:var(--gold)">Hub</span></div>
+    <div id="refStoreHead" class="muted" style="color:#fff">...</div>
+  </div></div></section>
+  <section class="wrap" style="max-width:1100px;margin:auto;padding:20px 16px"><div id="refGrid"><div class="empty">جارِ التحميل...</div></div></section>`;
+  try{
+    const r = await fetch("/api/ref-info?ref="+encodeURIComponent(ref)).then(x=>x.json());
+    if(r.error){ $("#refGrid").innerHTML=`<div class="empty">${r.error}</div>`; return; }
+    PSTORE = { ref:r.ref_code, products:r.products, cart:{} };
+    await loadCities();
+    $("#refStoreHead").innerHTML = `متجر <b style="color:var(--gold)">${esc(r.affiliate)}</b> — اطلب أونلاين والتوصيل لحد باب البيت 🚚`;
+    renderRefGrid();
+  }catch(e){ $("#refGrid").innerHTML=`<div class="empty">تعذّر تحميل المتجر</div>`; }
+}
+function renderRefGrid(){
+  $("#refGrid").innerHTML = `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px">
+    ${PSTORE.products.map(p=>`<div class="product" style="background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden">
+      <div class="thumb" style="font-size:60px;text-align:center;padding:22px">${isImg(p.image)?`<img src="${esc(p.image)}" style="height:120px;object-fit:contain">`:p.image}</div>
+      <div style="padding:12px"><b>${esc(p.name)}</b>
+        <div style="color:var(--orange);font-weight:800;margin:6px 0">${kd(p.sell_price)} د.ك</div>
+        <button class="btn gold" style="width:100%;justify-content:center" onclick="pAdd(${p.id})">➕ أضف للطلب</button>
+      </div></div>`).join("")}
+  </div>
+  <div id="pBar"></div>`;
+  renderPBar();
+}
+function pAdd(pid){ PSTORE.cart[pid]=(PSTORE.cart[pid]||0)+1; renderPBar(); toast("اتضاف للطلب ✅"); }
+function pQty(pid,d){ PSTORE.cart[pid]=Math.max(0,(PSTORE.cart[pid]||0)+d); if(!PSTORE.cart[pid])delete PSTORE.cart[pid]; renderPCheckout(); renderPBar(); }
+function renderPBar(){
+  const n=Object.values(PSTORE.cart).reduce((s,q)=>s+q,0);
+  const bar=$("#pBar"); if(!bar) return;
+  bar.innerHTML = n? `<div style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:60">
+    <button class="btn gold" style="box-shadow:var(--shadow);font-size:16px;padding:12px 26px" onclick="openPCheckout()">🛒 إتمام الطلب (${n})</button></div>`:"";
+}
+function openPCheckout(){
+  if(!Object.keys(PSTORE.cart).length){ toast("اختر منتجات الأول"); return; }
+  let host=$("#pcModal");
+  if(!host){ host=document.createElement("div"); host.id="pcModal"; host.className="overlay"; document.body.appendChild(host); }
+  host.classList.add("show");
+  renderPCheckout();
+}
+function closePCheckout(){ const h=$("#pcModal"); if(h)h.classList.remove("show"); }
+function pLineBase(pid,qty){ const p=PSTORE.products.find(x=>x.id==pid); return linePrice(p,qty); }
+function renderPCheckout(){
+  const host=$("#pcModal"); if(!host) return;
+  const entries=Object.entries(PSTORE.cart);
+  let sub=0; entries.forEach(([pid,q])=>sub+=pLineBase(pid,q));
+  const rows=entries.map(([pid,q])=>{ const p=PSTORE.products.find(x=>x.id==pid);
+    return `<div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <div style="flex:1"><b>${esc(p.name)}</b><br><small class="muted">${kd(pLineBase(pid,q))} د.ك</small></div>
+      <div class="qty"><button type="button" onclick="pQty(${pid},-1)">−</button><span>${q}</span><button type="button" onclick="pQty(${pid},1)">+</button></div>
+    </div>`;}).join("");
+  host.innerHTML=`<div class="modal" style="max-width:460px">
+    <button class="x" onclick="closePCheckout()">×</button>
+    <h2>إتمام الطلب</h2>
+    <div id="pcAlert"></div>
+    ${rows||'<div class="empty">السلة فاضية</div>'}
+    <form onsubmit="return submitPublicOrder(event)" style="margin-top:10px">
+      <div class="field"><label>الاسم</label><input id="pcName" required></div>
+      <div class="field"><label>رقم الهاتف</label><input id="pcPhone" type="tel" inputmode="numeric" pattern="[0-9]{8,}" minlength="8" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="أرقام فقط — 8 أرقام على الأقل" required></div>
+      <div class="field"><label>المنطقة</label><input id="pcCity" list="pcCityList" onchange="renderPCheckout()" value="${$('#pcCity')?esc($('#pcCity').value):''}" required><datalist id="pcCityList">${CITIES.map(c=>`<option value="${esc(c.city)}">`).join("")}</datalist></div>
+      <div class="field"><label>العنوان بالتفصيل</label><textarea id="pcAddr" rows="2" required></textarea></div>
+      <div class="field"><label>ملاحظات <span class="muted">(اختياري)</span></label><textarea id="pcNotes" rows="2"></textarea></div>
+      <div style="background:#f8fafc;border-radius:10px;padding:12px;margin-bottom:10px">
+        <div class="row-between"><span>سعر المنتجات</span><b>${kd(sub)} د.ك</b></div>
+        <div class="row-between"><span>التوصيل</span><b>${kd(pcDelivery())} د.ك</b></div>
+        <div class="row-between" style="font-size:17px;color:var(--orange);font-weight:800;border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><span>الإجمالي</span><b>${kd(sub+pcDelivery())} د.ك</b></div>
+      </div>
+      <button class="btn gold" style="width:100%;justify-content:center">تأكيد الطلب</button>
+    </form></div>`;
+}
+function pcDelivery(){ const el=$("#pcCity"); const city=el?el.value.trim():""; const c=CITIES.find(x=>x.city===city); return c?c.delivery:(city?1:0); }
+async function submitPublicOrder(e){
+  e.preventDefault();
+  const phone=$("#pcPhone").value.replace(/[^0-9]/g,"");
+  if(phone.length<8){ $("#pcAlert").innerHTML=`<div class="alert err">رقم الهاتف لازم 8 أرقام على الأقل</div>`; return false; }
+  const items=Object.entries(PSTORE.cart).map(([pid,q])=>({product_id:Number(pid),qty:q}));
+  try{
+    const r=await fetch("/api/public-order",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ref:PSTORE.ref,items,customer:{name:$("#pcName").value.trim(),phone,city:$("#pcCity").value.trim(),address:$("#pcAddr").value.trim(),notes:$("#pcNotes").value.trim()}})}).then(x=>x.json());
+    if(r.error){ $("#pcAlert").innerHTML=`<div class="alert err">${r.error}</div>`; return false; }
+    PSTORE.cart={};
+    $("#pcModal .modal").innerHTML=`<div style="text-align:center;padding:16px">
+      <div style="font-size:54px">✅</div><h2 style="color:var(--green)">تم تسجيل طلبك بنجاح</h2>
+      <p style="font-size:19px">كود الطلب: <b style="color:var(--blue);letter-spacing:1px">${esc(r.code)}</b></p>
+      <p>الإجمالي: <b>${kd(r.total)} د.ك</b> — 🚚 التوصيل خلال 24 ساعة</p>
+      <p class="muted">احتفظ بالكود لمتابعة طلبك من صفحة «تتبّع الأوردر».</p>
+      <button class="btn gold" onclick="closePCheckout();renderPBar()" style="min-width:140px;justify-content:center">تمام</button>
+    </div>`;
+  }catch(err){ $("#pcAlert").innerHTML=`<div class="alert err">تعذّر إرسال الطلب، حاول تاني</div>`; }
+  return false;
+}
+
+/* ================= تتبّع الأوردر ================= */
+function renderTrack(){
+  app.innerHTML=`<section class="wrap" style="max-width:620px;margin:auto;padding:40px 16px">
+    <div class="panel">
+      <h2 style="text-align:center">🔎 تتبّع أوردرك</h2>
+      <p class="muted" style="text-align:center">اكتب كود الأوردر اللي وصلك بعد التسجيل</p>
+      <form onsubmit="return doTrack(event)" style="display:flex;gap:8px;margin-top:10px">
+        <input id="trCode" placeholder="مثال: KM-00012" style="flex:1;padding:12px;border:1.5px solid var(--line);border-radius:10px;text-align:center;font-weight:700" required>
+        <button class="btn gold">تتبّع</button>
+      </form>
+      <div id="trResult" style="margin-top:16px"></div>
+    </div></section>`;
+  const pre=new URLSearchParams(location.search).get("track");
+  if(pre){ $("#trCode").value=pre; doTrack(); }
+}
+async function doTrack(e){
+  if(e) e.preventDefault();
+  const code=$("#trCode").value.trim();
+  if(!code) return false;
+  $("#trResult").innerHTML=`<div class="empty">جارِ البحث...</div>`;
+  try{
+    const r=await fetch("/api/track?code="+encodeURIComponent(code)).then(x=>x.json());
+    if(r.error){ $("#trResult").innerHTML=`<div class="alert err">${r.error}</div>`; return false; }
+    const steps=["pending","confirmed","shipped","delivered"];
+    const curIdx=steps.indexOf(r.status);
+    const stepHtml=steps.map((s,i)=>`<div style="flex:1;text-align:center">
+      <div style="width:34px;height:34px;border-radius:50%;margin:auto;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:${i<=curIdx&&curIdx>=0?'var(--green)':'#cbd5e1'}">${i<=curIdx&&curIdx>=0?'✓':i+1}</div>
+      <small style="display:block;margin-top:4px;${i===curIdx?'font-weight:800':'color:var(--muted)'}">${statusAr(s)}</small></div>`).join('<div style="flex:0 0 20px;height:2px;background:#cbd5e1;align-self:flex-start;margin-top:17px"></div>');
+    const special = (r.status==='cancelled'||r.status==='returned'||r.status==='postponed');
+    $("#trResult").innerHTML=`
+      <div class="row-between" style="margin-bottom:10px"><b>كود الأوردر</b><b style="color:var(--blue)">${esc(r.code)}</b></div>
+      ${special?`<div class="alert err" style="text-align:center">الحالة: ${statusAr(r.status)}</div>`:`<div style="display:flex;align-items:flex-start;margin:14px 0">${stepHtml}</div>`}
+      <div class="panel" style="background:#f8fafc;box-shadow:none">
+        <div class="row-between"><span>المنطقة</span><b>${esc(r.area)||'—'}</b></div>
+        <div class="row-between"><span>الإجمالي</span><b>${kd(r.total)} د.ك</b></div>
+        <div class="row-between"><span>المنتجات</span><b style="text-align:left">${r.items.map(i=>esc(i.name)+' ×'+i.qty).join('<br>')}</b></div>
+      </div>`;
+  }catch(err){ $("#trResult").innerHTML=`<div class="alert err">تعذّر البحث</div>`; }
+  return false;
+}
+
 /* ================= الإقلاع ================= */
 (async function init(){
   syncNav();
   if (USER) { try { const me=await api("/api/me"); USER={...USER,...me}; localStorage.setItem("user",JSON.stringify(USER)); } catch(e){ /* توكن منتهي */ TOKEN=null;USER=null;localStorage.clear();syncNav(); } }
+  const params = new URLSearchParams(location.search);
+  const ref = params.get("ref");
+  if (ref) { renderRefStore(ref); return; }      // متجر الإحالة العام
+  if (params.get("track")!==null) { go("track"); return; }
   go("home");
 })();

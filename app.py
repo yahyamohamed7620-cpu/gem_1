@@ -993,12 +993,13 @@ def api_admin_add_product(handler, user, body):
         conn = get_conn()
         # أعمدة base_price/min_price/max_price/commission قديمة ومتروكة للتوافق،
         # وبعض القواعد القديمة عاملاها NOT NULL من غير default، فبنملاها هنا.
+        sup = body.get("supplier_id") or None
         cur = conn.execute(
-            """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock,base_price,min_price,max_price,commission)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            """INSERT INTO products (name,code,description,category,image,images,wholesale_price,sell_price,offers,stock,supplier_id,base_price,min_price,max_price,commission)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (body["name"], (body.get("code") or "").strip(), body.get("description", ""), body.get("category", ""), main, _clean_images(imgs),
              float(body["wholesale_price"]), sell,
-             _clean_offers(body.get("offers")), int(body.get("stock", 100)),
+             _clean_offers(body.get("offers")), int(body.get("stock", 100)), sup,
              sell, sell, sell, 0),
         )
         pid = cur.lastrowid
@@ -1052,11 +1053,11 @@ def api_admin_update_product(handler, user, body):
         main = imgs[0] if imgs else (body.get("image") or "📦")
         conn.execute(
             """UPDATE products SET name=?, code=?, description=?, category=?, image=?, images=?,
-                   wholesale_price=?, sell_price=?, offers=?, stock=?
+                   wholesale_price=?, sell_price=?, offers=?, stock=?, supplier_id=?
                WHERE id=?""",
             (body["name"], (body.get("code") or "").strip(), body.get("description", ""), body.get("category", ""), main, _clean_images(imgs),
              wholesale, float(body["sell_price"]), _clean_offers(body.get("offers")),
-             int(body.get("stock", 100)), pid),
+             int(body.get("stock", 100)), (body.get("supplier_id") or None), pid),
         )
         conn.commit()
         return 200, {"ok": True}
@@ -1163,9 +1164,222 @@ def api_admin_reset_earnings(handler, user, body):
         conn.close()
 
 
+# ===================== (1) المورّدين Suppliers =====================
+def api_admin_suppliers(handler, user):
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.supplier_id=s.id) AS products_count
+           FROM suppliers s ORDER BY s.id DESC"""
+    ).fetchall()
+    conn.close()
+    return 200, {"suppliers": [row_to_dict(r) for r in rows]}
+
+
+def api_admin_add_supplier(handler, user, body):
+    name = (body.get("name") or "").strip()
+    if not name:
+        return 400, {"error": "اكتب اسم المورّد"}
+    conn = get_conn()
+    try:
+        conn.execute("INSERT INTO suppliers (name,phone,company,notes) VALUES (?,?,?,?)",
+                     (name, (body.get("phone") or "").strip(),
+                      (body.get("company") or "").strip(), (body.get("notes") or "").strip()))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
+def api_admin_update_supplier(handler, user, body):
+    sid = body.get("id")
+    conn = get_conn()
+    try:
+        s = conn.execute("SELECT id FROM suppliers WHERE id=?", (sid,)).fetchone()
+        if not s:
+            return 404, {"error": "المورّد غير موجود"}
+        conn.execute("UPDATE suppliers SET name=?,phone=?,company=?,notes=? WHERE id=?",
+                     ((body.get("name") or "").strip(), (body.get("phone") or "").strip(),
+                      (body.get("company") or "").strip(), (body.get("notes") or "").strip(), sid))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
+def api_admin_delete_supplier(handler, user, body):
+    sid = body.get("id")
+    conn = get_conn()
+    try:
+        conn.execute("UPDATE products SET supplier_id=NULL WHERE supplier_id=?", (sid,))
+        conn.execute("DELETE FROM suppliers WHERE id=?", (sid,))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
+# ===================== (2) رابط الإحالة Referral =====================
+def _gen_ref_code(conn):
+    for _ in range(20):
+        code = secrets.token_hex(4).upper()
+        if not conn.execute("SELECT 1 FROM users WHERE ref_code=?", (code,)).fetchone():
+            return code
+    return secrets.token_hex(6).upper()
+
+
+def api_my_ref(handler, user):
+    """كود ورابط الإحالة الخاص بالمسوّق (يتولّد لو مش موجود)."""
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT ref_code FROM users WHERE id=?", (user["id"],)).fetchone()
+        code = row["ref_code"] if row else None
+        if not code:
+            code = _gen_ref_code(conn)
+            conn.execute("UPDATE users SET ref_code=? WHERE id=?", (code, user["id"]))
+            conn.commit()
+        # إحصائية بسيطة: عدد أوردرات جت عبر الرابط
+        via = conn.execute("SELECT COUNT(*) c FROM orders WHERE marketer_id=? AND via_ref=1", (user["id"],)).fetchone()["c"]
+        return 200, {"ref_code": code, "via_ref_orders": via}
+    finally:
+        conn.close()
+
+
+def api_ref_info(handler, qs):
+    """عامة: بيانات متجر الإحالة (اسم المسوّق + المنتجات) من كود الإحالة."""
+    code = (qs.get("ref", [""])[0] or "").strip().upper()
+    if not code:
+        return 400, {"error": "رابط إحالة غير صحيح"}
+    conn = get_conn()
+    aff = conn.execute("SELECT id,name FROM users WHERE ref_code=? AND role='marketer' AND status='active'", (code,)).fetchone()
+    if not aff:
+        conn.close()
+        return 404, {"error": "رابط الإحالة غير صالح أو موقوف"}
+    rows = conn.execute("SELECT * FROM products WHERE active=1 ORDER BY id DESC").fetchall()
+    conn.close()
+    return 200, {"affiliate": aff["name"], "ref_code": code,
+                 "products": [public_product(r) for r in rows]}
+
+
+def api_public_order(handler, body):
+    """عامة: عميل بيسجّل أوردر عبر رابط إحالة — بيتنسب للمسوّق بالسعر الأساسي."""
+    code = (body.get("ref") or "").strip().upper()
+    items = body.get("items") or []
+    cust = body.get("customer") or {}
+    conn = get_conn()
+    aff = conn.execute("SELECT id,group_id FROM users WHERE ref_code=? AND role='marketer' AND status='active'", (code,)).fetchone()
+    if not aff:
+        conn.close()
+        return 404, {"error": "رابط الإحالة غير صالح"}
+    name = (cust.get("name") or "").strip()
+    phone = (cust.get("phone") or "").strip()
+    address = (cust.get("address") or "").strip()
+    city = (cust.get("city") or "").strip()
+    notes = (cust.get("notes") or "").strip()
+    if not items or not name or not phone or not address or not city:
+        conn.close()
+        return 400, {"error": "من فضلك املأ كل الخانات المطلوبة"}
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if digits != phone or len(digits) < 8:
+        conn.close()
+        return 400, {"error": "رقم الهاتف لازم يكون أرقام فقط و8 أرقام على الأقل"}
+    zone = kuwait.zone_for(city)
+    delivery = kuwait.delivery_for(city) if city else kuwait.DEFAULT_DELIVERY
+    subtotal = 0.0
+    prepared = []
+    for it in items:
+        p = conn.execute("SELECT * FROM products WHERE id=? AND active=1", (it.get("product_id"),)).fetchone()
+        if not p:
+            conn.close()
+            return 400, {"error": "منتج غير موجود"}
+        qty = max(1, int(it.get("qty", 1)))
+        if p["stock"] < qty:
+            conn.close()
+            return 400, {"error": f"الكمية غير متوفرة لـ «{p['name']}»"}
+        lp = line_price(p, qty)
+        lw = float(p["wholesale_price"]) * qty
+        subtotal += lp
+        prepared.append((p, qty, lp, lw))
+    profit = round(order_bonus(), 3)
+    group_id = aff["group_id"]
+    cur = conn.execute(
+        """INSERT INTO orders (marketer_id,group_id,customer_name,customer_phone,customer_address,
+               governorate,area,zone,delivery,total,commission,notes,margin,via_ref)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+        (aff["id"], group_id, name, phone, address, "", city, zone, delivery, subtotal, profit, notes, 0.0),
+    )
+    oid = cur.lastrowid
+    for p, qty, lp, lw in prepared:
+        conn.execute(
+            """INSERT INTO order_items (order_id,product_id,product_name,qty,sell_price,commission,wholesale)
+               VALUES (?,?,?,?,?,?,?)""",
+            (oid, p["id"], p["name"], qty, lp, 0.0, lw),
+        )
+        conn.execute("UPDATE products SET stock = stock - ? WHERE id=?", (qty, p["id"]))
+    prefix = group_prefix(conn, group_id)
+    conn.commit()
+    conn.close()
+    grand = subtotal + delivery
+    return 200, {"ok": True, "order_id": oid, "code": order_code(oid, prefix),
+                 "subtotal": round(subtotal, 3), "delivery": round(delivery, 3), "total": round(grand, 3)}
+
+
+# ===================== (3) تتبّع الأوردر Track =====================
+def api_track_order(handler, qs):
+    """عامة: العميل يتتبّع أوردره بالكود — بيانات مختصرة بدون تفاصيل حساسة."""
+    raw = (qs.get("code", [""])[0] or "").strip().upper()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if not digits:
+        return 400, {"error": "اكتب كود الأوردر الصحيح"}
+    oid = int(digits)
+    conn = get_conn()
+    o = conn.execute(
+        """SELECT o.*, g.code_prefix AS gp FROM orders o
+           LEFT JOIN groups g ON g.id=o.group_id WHERE o.id=?""", (oid,)).fetchone()
+    if not o:
+        conn.close()
+        return 404, {"error": "مفيش أوردر بالكود ده"}
+    items = conn.execute("SELECT product_name, qty FROM order_items WHERE order_id=?", (oid,)).fetchall()
+    conn.close()
+    return 200, {
+        "code": order_code(oid, o["gp"]),
+        "status": o["status"],
+        "created_at": o["created_at"],
+        "area": o["area"] or "",
+        "delivery": o["delivery"] or 0,
+        "total": (o["total"] or 0) + (o["delivery"] or 0),
+        "items": [{"name": r["product_name"], "qty": r["qty"]} for r in items],
+    }
+
+
+# ===================== (4) إعادة تعيين كلمة السر =====================
+def api_admin_reset_password(handler, user, body):
+    """المالك/الأدمن بيعيّن باسورد جديد لمستخدم (لاسترجاع الحساب)."""
+    uid = body.get("user_id")
+    newp = body.get("password") or ""
+    if len(newp) < 6:
+        return 400, {"error": "كلمة المرور الجديدة 6 أحرف على الأقل"}
+    conn = get_conn()
+    try:
+        t = conn.execute("SELECT id,role FROM users WHERE id=?", (uid,)).fetchone()
+        if not t:
+            return 404, {"error": "المستخدم غير موجود"}
+        # الأدمن العادي يقدر يغيّر باسورد المسوّقين بس؛ غير كده لازم مالك
+        if t["role"] != "marketer" and not require_owner(user):
+            return 403, {"error": "غير مسموح"}
+        conn.execute("UPDATE users SET password=? WHERE id=?", (hash_password(newp), uid))
+        # إبطال الجلسات القديمة للمستخدم ده
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
 # ------------------------- التوجيه (Routing) -------------------------
-PUBLIC_POST = {"/api/register": api_register, "/api/login": api_login}
-PUBLIC_GET = {"/api/cities": api_cities}
+PUBLIC_POST = {"/api/register": api_register, "/api/login": api_login,
+               "/api/public-order": api_public_order}
+PUBLIC_GET = {"/api/cities": api_cities, "/api/ref-info": api_ref_info,
+              "/api/track": api_track_order}
 
 def api_admin_backup(handler, user, qs):
     """تنزيل نسخة احتياطية من قاعدة البيانات (للمالك)."""
@@ -1251,6 +1465,8 @@ AUTH_GET = {
     "/api/admin/admins": lambda h, u, q: api_admin_list_admins(h, u) if require_owner(u) else _DENY,
     "/api/admin/pending": lambda h, u, q: api_admin_pending(h, u) if require_owner(u) else _DENY,
     "/api/admin/product-stats": lambda h, u, q: api_product_stats(h, u, q) if has_perm(u, "products") else _DENY,
+    "/api/admin/suppliers": lambda h, u, q: api_admin_suppliers(h, u) if has_perm(u, "products") else _DENY,
+    "/api/my-ref": lambda h, u, q: api_my_ref(h, u),
     "/api/admin/spend-entries": lambda h, u, q: api_admin_spend_entries(h, u, q) if has_perm(u, "products") else _DENY,
     "/api/admin/backup": lambda h, u, q: api_admin_backup(h, u, q) if require_owner(u) else _DENY,
 }
@@ -1266,6 +1482,10 @@ AUTH_POST = {
     "/api/admin/add-product": lambda h, u, b: api_admin_add_product(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/toggle-ban": lambda h, u, b: api_admin_toggle_ban(h, u, b) if has_perm(u, "marketers") else _DENY,
     "/api/admin/reset-earnings": lambda h, u, b: api_admin_reset_earnings(h, u, b) if require_owner(u) else _DENY,
+    "/api/admin/add-supplier": lambda h, u, b: api_admin_add_supplier(h, u, b) if has_perm(u, "products") else _DENY,
+    "/api/admin/update-supplier": lambda h, u, b: api_admin_update_supplier(h, u, b) if has_perm(u, "products") else _DENY,
+    "/api/admin/delete-supplier": lambda h, u, b: api_admin_delete_supplier(h, u, b) if has_perm(u, "products") else _DENY,
+    "/api/admin/reset-password": lambda h, u, b: api_admin_reset_password(h, u, b) if has_perm(u, "marketers") else _DENY,
     "/api/admin/add-group": lambda h, u, b: api_admin_add_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/update-group": lambda h, u, b: api_admin_update_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/assign-group": lambda h, u, b: api_admin_assign_group(h, u, b) if (has_perm(u, "groups") or has_perm(u, "marketers")) else _DENY,

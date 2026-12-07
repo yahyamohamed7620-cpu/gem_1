@@ -153,6 +153,15 @@ CREATE TABLE IF NOT EXISTS settings (
     k  TEXT PRIMARY KEY,
     v  TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    phone       TEXT,
+    company     TEXT,
+    notes       TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 
@@ -183,6 +192,15 @@ def migrate(conn):
     add("order_items", "wholesale", "REAL NOT NULL DEFAULT 0")
     add("groups", "leader_id", "INTEGER")
     add("groups", "code_prefix", "TEXT")
+    add("products", "supplier_id", "INTEGER")   # المورّد
+    add("users", "ref_code", "TEXT")            # كود الإحالة للأفيليت
+    add("orders", "via_ref", "INTEGER NOT NULL DEFAULT 0")  # الأوردر جه عبر رابط الإحالة؟
+
+    # توليد كود إحالة لأي مسوّق لسه ملوش
+    import secrets as _secrets
+    for r in conn.execute("SELECT id FROM users WHERE role='marketer' AND (ref_code IS NULL OR ref_code='')").fetchall():
+        conn.execute("UPDATE users SET ref_code=? WHERE id=?",
+                     (_secrets.token_hex(4).upper(), r["id"]))
 
     # تعبئة التسعير الجديد للمنتجات القديمة من الحقول القديمة
     conn.execute("UPDATE products SET sell_price=min_price WHERE sell_price=0 AND min_price>0")
