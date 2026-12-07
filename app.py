@@ -1,5 +1,5 @@
 """
-Kuwait Market — منصة دروبشيبينج.
+DinarHub — منصة دروبشيبينج.
 سيرفر HTTP بمكتبة Python القياسية فقط (بدون أي اعتماديات خارجية).
 
 التشغيل:
@@ -1395,7 +1395,7 @@ def bootstrap():
 def main():
     bootstrap()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"Kuwait Market running on http://localhost:{PORT}")
+    print(f"DinarHub running on http://localhost:{PORT}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

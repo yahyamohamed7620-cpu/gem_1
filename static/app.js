@@ -152,8 +152,8 @@ function renderHome() {
   <section class="hero">
     <div class="hero-in" style="grid-template-columns:1fr;max-width:820px;text-align:center">
       <div>
-        <img src="/logo.png" alt="Kuwait Market" style="height:90px;background:#fff;border-radius:16px;padding:6px;margin-bottom:18px">
-        <h1>منصة <em>Kuwait Market</em> لإدارة التجارة الإلكترونية</h1>
+        <img src="/logo.png" alt="DinarHub" style="height:90px;background:#fff;border-radius:16px;padding:6px;margin-bottom:18px">
+        <h1>منصة <em>DinarHub</em> لإدارة التجارة الإلكترونية</h1>
         <p>منصة متكاملة لإدارة المنتجات والطلبات وفرق العمل — مديرين ومسوّقين ومودريتور — مع متابعة لحظية للمبيعات والأرباح ونسب التسليم.</p>
         <div class="hero-actions" style="justify-content:center">
           <a class="btn" onclick="USER?go(isAdminRole()?'dashboard':'products'):openAuth('login')">${USER?'افتح لوحتي':'تسجيل الدخول'}</a>
@@ -170,7 +170,7 @@ function renderHome() {
 
   <section class="about"><div class="about-in">
     <h2 class="section-title">عن المنصة</h2>
-    <p>Kuwait Market منصة متكاملة لإدارة عمليات التجارة الإلكترونية للشركة: من إضافة المنتجات وتوزيع الفرق على المديرين، لتسجيل الطلبات ومتابعة التسليم والتحصيل، وصولًا لتقارير الأرباح وصرف الإعلانات لكل منتج — كله في مكان واحد وبصلاحيات دقيقة لكل دور.</p>
+    <p>DinarHub منصة متكاملة لإدارة عمليات التجارة الإلكترونية للشركة: من إضافة المنتجات وتوزيع الفرق على المديرين، لتسجيل الطلبات ومتابعة التسليم والتحصيل، وصولًا لتقارير الأرباح وصرف الإعلانات لكل منتج — كله في مكان واحد وبصلاحيات دقيقة لكل دور.</p>
   </div></section>
 
   <section id="features"><div class="wrap">
@@ -903,7 +903,7 @@ function doPrintLabel(id){
   if(!w){ toast("اسمح بالنوافذ المنبثقة للطباعة"); return; }
   w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>بوليصة ${code}</title>
     <style>body{font-family:Tahoma,Arial;padding:16px;color:#111}.box{border:2px solid #111;border-radius:10px;padding:14px}h2{margin:0 0 10px;text-align:center;color:#142b52}.row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #aaa;padding:6px 0}.big{font-size:22px;font-weight:bold;text-align:center;margin-top:12px;border:2px solid #111;border-radius:8px;padding:10px}.code{font-size:20px;font-weight:bold;text-align:center;letter-spacing:1px;margin:0 0 10px;color:#142b52}</style></head>
-    <body><div class="box"><h2>Kuwait Market — بوليصة شحن</h2>
+    <body><div class="box"><h2>DinarHub — بوليصة شحن</h2>
     <div class="code">كود الأوردر: ${esc(code)}</div>
     <div class="row"><span>رقم الطلب</span><b>#${id}</b></div>
     <div class="row"><span>العميل</span><b>${esc($("#lbName").value)}</b></div>
@@ -1265,10 +1265,10 @@ function renderFooter(){
   if ($("#ftr")) return;
   const f=document.createElement("footer"); f.id="ftr";
   f.innerHTML=`<div class="logo" style="font-size:24px;font-weight:800;justify-content:center;color:#fff">
-      <img src="/logo.png" alt="Kuwait Market" style="height:46px;background:#fff;border-radius:10px;padding:3px">
+      <img src="/logo.png" alt="DinarHub" style="height:46px;background:#fff;border-radius:10px;padding:3px">
       <span style="color:#fff">Kuwait</span> <span style="color:var(--orange)">Market</span></div>
     <p>منصة متكاملة لإدارة التجارة الإلكترونية وفرق العمل</p>
-    <p>© Kuwait Market 2026</p>`;
+    <p>© DinarHub 2026</p>`;
   document.body.appendChild(f);
 }
 

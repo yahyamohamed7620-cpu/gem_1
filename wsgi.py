@@ -1,5 +1,5 @@
 """
-محوّل WSGI لتشغيل Kuwait Market على استضافات WSGI زي PythonAnywhere.
+محوّل WSGI لتشغيل DinarHub على استضافات WSGI زي PythonAnywhere.
 بيعيد استخدام نفس منطق التوجيه والـ API الموجود في app.py، من غير أي تكرار.
 
 على PythonAnywhere: في تبويب Web، خلّي ملف الـ WSGI يستورد التطبيق من هنا:
