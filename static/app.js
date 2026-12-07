@@ -152,17 +152,18 @@ function renderHome() {
   <section class="hero">
     <div class="hero-in" style="grid-template-columns:1fr;max-width:820px;text-align:center">
       <div>
-        <img src="/logo.png" alt="DinarHub" style="height:90px;background:#fff;border-radius:16px;padding:6px;margin-bottom:18px">
-        <h1>منصة <em>DinarHub</em> لإدارة التجارة الإلكترونية</h1>
-        <p>منصة متكاملة لإدارة المنتجات والطلبات وفرق العمل — مديرين ومسوّقين ومودريتور — مع متابعة لحظية للمبيعات والأرباح ونسب التسليم.</p>
+        <img src="/brand.jpg" alt="DinarHub" style="width:100%;max-width:620px;border-radius:20px;margin-bottom:22px;box-shadow:var(--shadow)">
+        <h1>منصة <em>DinarHub</em> للأفيليت والدروبشيبينج</h1>
+        <p>Your Business. One Hub. — منصة واحدة.. كل فرص التجارة في مكان واحد. من المورّدين والمنتجات، لتسجيل الطلبات ومتابعة الشحن والأرباح.</p>
         <div class="hero-actions" style="justify-content:center">
-          <a class="btn" onclick="USER?go(isAdminRole()?'dashboard':'products'):openAuth('login')">${USER?'افتح لوحتي':'تسجيل الدخول'}</a>
+          <a class="btn gold" onclick="USER?go(isAdminRole()?'dashboard':'products'):openAuth('login')">${USER?'افتح لوحتي':'تسجيل الدخول'}</a>
           <a class="btn ghost" onclick="USER?go('products'):openAuth('login')">تصفّح المنتجات</a>
         </div>
         <div class="stats-row" style="justify-content:center">
-          <div class="stat"><b>👥</b><small>فرق ومجموعات</small></div>
-          <div class="stat"><b>📊</b><small>تقارير وأرباح</small></div>
-          <div class="stat"><b>🔗</b><small>ربط إعلاني</small></div>
+          <div class="stat"><b>🤝</b><small>المورّدين</small></div>
+          <div class="stat"><b>📦</b><small>المنتجات</small></div>
+          <div class="stat"><b>🧾</b><small>الطلبات</small></div>
+          <div class="stat"><b>🚚</b><small>الشحن</small></div>
         </div>
       </div>
     </div>
@@ -1264,10 +1265,9 @@ const ORDER_STATUSES=["pending","confirmed","postponed","shipped","delivered","r
 function renderFooter(){
   if ($("#ftr")) return;
   const f=document.createElement("footer"); f.id="ftr";
-  f.innerHTML=`<div class="logo" style="font-size:24px;font-weight:800;justify-content:center;color:#fff">
-      <img src="/logo.png" alt="DinarHub" style="height:46px;background:#fff;border-radius:10px;padding:3px">
-      <span style="color:#fff">Kuwait</span> <span style="color:var(--orange)">Market</span></div>
-    <p>منصة متكاملة لإدارة التجارة الإلكترونية وفرق العمل</p>
+  f.innerHTML=`<div class="logo" style="font-size:26px;font-weight:800;justify-content:center;color:#fff;display:flex;gap:6px;align-items:center">
+      <span>🛒</span><span style="color:#fff">Dinar</span><span style="color:var(--gold)">Hub</span></div>
+    <p>Your Business. One Hub. — منصة واحدة.. كل فرص التجارة في مكان واحد</p>
     <p>© DinarHub 2026</p>`;
   document.body.appendChild(f);
 }

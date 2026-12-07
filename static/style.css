@@ -1,11 +1,13 @@
 :root{
-  /* لوحة ألوان مستوحاة من لوجو DinarHub */
-  --orange:#ef5a24; --orange-d:#d6481a;
-  --blue:#142b52; --blue-l:#1f3d6b;      /* الكحلي */
-  --teal:#189a94; --teal-d:#137a75;      /* التركواز */
-  --bg:#faf6ec; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e9e4d6;
+  /* هوية DinarHub — كحلي غامق + دهبي */
+  --orange:#cfa23a; --orange-d:#b2871f;  /* الدهبي (لون الإبراز) */
+  --gold:#cfa23a; --gold-d:#b2871f;
+  --blue:#0b1f4d; --blue-l:#13316f;      /* الكحلي الغامق */
+  --navy:#0b1f4d; --navy-2:#0f2a63;
+  --teal:#c9a23a; --teal-d:#b2871f;      /* موجّه للدهبي */
+  --bg:#f4f6fb; --card:#fff; --text:#15213b; --muted:#6b7280; --line:#e2e7f1;
   --green:#16a34a; --red:#dc2626; --yellow:#f59e0b;
-  --radius:16px; --shadow:0 6px 24px rgba(20,43,82,.10);
+  --radius:16px; --shadow:0 6px 24px rgba(11,31,77,.12);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
@@ -27,10 +29,12 @@ header{
 .nav-links a{color:#374151;font-weight:600;font-size:15px;transition:.2s}
 .nav-links a:hover{color:var(--orange)}
 .btn{
-  background:var(--orange);color:#fff;padding:9px 20px;border-radius:30px;font-weight:700;
+  background:var(--blue);color:#fff;padding:9px 20px;border-radius:30px;font-weight:700;
   transition:.2s;display:inline-flex;align-items:center;gap:6px;font-size:14px;
 }
-.btn:hover{background:var(--orange-d)}
+.btn:hover{background:var(--blue-l)}
+.btn.gold{background:var(--gold);color:var(--blue)}
+.btn.gold:hover{background:var(--gold-d);color:#fff}
 .btn.ghost{background:transparent;color:var(--blue);border:2px solid var(--blue);padding:7px 18px}
 .btn.ghost:hover{background:var(--blue);color:#fff}
 .btn.sm{padding:6px 14px;font-size:13px}
