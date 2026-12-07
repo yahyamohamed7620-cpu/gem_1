@@ -15,13 +15,14 @@
       <span style="font-size:26px">🛒</span>
       <span><span style="color:var(--blue)">Dinar</span><span style="color:var(--gold)">Hub</span></span>
     </a>
+    <button class="nav-toggle" onclick="toggleNav()" aria-label="القائمة">☰</button>
     <div class="nav-links" id="navLinks">
       <a onclick="go('home')">الرئيسية</a>
       <a onclick="go('products')">المنتجات</a>
       <a onclick="go('track')">🔎 تتبّع أوردر</a>
       <a onclick="go('academy')">🎓 ماركت أكاديمي</a>
-      <a href="#how">كيف أبدأ؟</a>
-      <a href="#features">المميزات</a>
+      <a href="#how" onclick="closeNav()">كيف أبدأ؟</a>
+      <a href="#features" onclick="closeNav()">المميزات</a>
       <!-- أزرار الضيف -->
       <span id="guestBtns">
         <a class="btn ghost sm" onclick="openAuth('login')">تسجيل دخول</a>

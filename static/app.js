@@ -69,7 +69,7 @@ function syncNav() {
 }
 
 /* ================= المصادقة ================= */
-function openAuth(mode) { $("#authModal").classList.add("show"); switchAuth(mode); }
+function openAuth(mode) { closeNav(); $("#authModal").classList.add("show"); switchAuth(mode); }
 function closeAuth() { $("#authModal").classList.remove("show"); $("#authAlert").innerHTML = ""; }
 function switchAuth(mode) {
   const login = mode === "login", forgot = mode === "forgot";
@@ -146,7 +146,10 @@ function addToCart(pid) {
 }
 
 /* ================= التوجيه ================= */
+function toggleNav(){ const n=document.getElementById("navLinks"); if(n) n.classList.toggle("open"); }
+function closeNav(){ const n=document.getElementById("navLinks"); if(n) n.classList.remove("open"); }
 async function go(route) {
+  closeNav();
   window.scrollTo(0, 0);
   if (route === "home") return renderHome();
   if (route === "products") return renderProducts();
@@ -183,29 +186,29 @@ function renderHome() {
 
   <section class="about"><div class="about-in">
     <h2 class="section-title">عن المنصة</h2>
-    <p>DinarHub منصة متكاملة لإدارة عمليات التجارة الإلكترونية للشركة: من إضافة المنتجات وتوزيع الفرق على المديرين، لتسجيل الطلبات ومتابعة التسليم والتحصيل، وصولًا لتقارير الأرباح وصرف الإعلانات لكل منتج — كله في مكان واحد وبصلاحيات دقيقة لكل دور.</p>
+    <p>DinarHub هي منصة <b>دروبشيبينج وأفيليت في الكويت</b>. اختار من كتالوج منتجات جاهز، شاركه مع عملائك برابط الإحالة الخاص بيك، وبِع بالسعر اللي يناسبك. إحنا بنوفّر المنتجات ونتولّى <b>الشحن والتوصيل لكل مناطق الكويت</b>، وانت تكسب <b>عمولة ثابتة على كل أوردر + هامش ربحك</b> — من غير مخزون ولا رأس مال ولا متاعب شحن.</p>
   </div></section>
 
   <section id="features"><div class="wrap">
-    <h2 class="section-title">مميزات المنصة</h2>
-    <p class="section-sub">كل اللي تحتاجه الشركة لإدارة الفرق والمبيعات</p>
+    <h2 class="section-title">ليه DinarHub؟</h2>
+    <p class="section-sub">ابدأ البيع أونلاين في الكويت من غير مخزون ولا رأس مال</p>
     <div class="features">
-      ${feature("📊","تقارير وأرباح","نسب التأكيد والتسليم والمرتجع، وأرباح كل منتج بعد الإعلانات")}
-      ${feature("🔗","ربط إعلاني بالأكواد","كود لكل منتج لمتابعة صرف ميتا وتيك توك وربح كل منتج")}
-      ${feature("📦","إدارة المنتجات والطلبات","إضافة وتعديل وبحث وفلترة وتحديث جماعي للحالات")}
-      ${feature("🖨️","بوليصة شحن وتحصيل","طباعة بوليصة لكل طلب بالمبلغ المطلوب تحصيله")}
-      ${feature("🔒","صلاحيات دقيقة","كل مدير ومودريتور يشوف ويعمل حسب صلاحياته فقط")}
+      ${feature("🚀","ابدأ من غير رأس مال","من غير ما تشتري مخزون — اختار المنتج، بِعه، وإحنا نجهّزه ونشحنه")}
+      ${feature("💰","عمولة + هامش ربح","بتكسب عمولة ثابتة على كل أوردر يتسلّم + الفرق اللي بتبيع بيه")}
+      ${feature("🔗","رابط إحالة خاص بيك","شارك منتجاتك على السوشيال، وكل أوردر يجي من رابطك بيتسجّل عليك")}
+      ${feature("🚚","شحن وتوصيل لكل الكويت","إحنا نتولّى التوصيل والتحصيل لكل المناطق، وانت تتابع أوردراتك")}
+      ${feature("📊","متابعة لحظية للأرباح","تابع أوردراتك وأرباحك وحالة كل طلب أول بأول من لوحتك")}
     </div>
   </div></section>
 
   <section id="how" style="background:#fff"><div class="wrap">
-    <h2 class="section-title">إزاي بتشتغل المنصة</h2>
-    <p class="section-sub">دورة العمل من الإدارة للتسليم</p>
+    <h2 class="section-title">إزاي تبدأ معانا؟</h2>
+    <p class="section-sub">4 خطوات وتبدأ تكسب</p>
     <div class="steps">
-      ${step(1,"الإدارة تجهّز","إضافة المنتجات وأكوادها وتوزيع الفرق على المديرين")}
-      ${step(2,"المسوّق يسجّل","يسجّل طلبات العملاء ويختار المنطقة والتوصيل تلقائي")}
-      ${step(3,"المتابعة والتأكيد","المودريتور والمدير يتابعوا ويأكّدوا ويحدّثوا الحالات")}
-      ${step(4,"التقارير والأرباح","الإدارة تشوف نسب التسليم وصرف كل منتج وصافي ربحه")}
+      ${step(1,"سجّل كأفيليت","اعمل حساب مجاني وانتظر موافقة الإدارة السريعة")}
+      ${step(2,"اختار وشارك","تصفّح الكتالوج وشارك منتجاتك برابط الإحالة بسعرك")}
+      ${step(3,"العميل يطلب","العميل يطلب من رابطك، والأوردر يتسجّل عليك تلقائي")}
+      ${step(4,"إحنا نشحن وانت تكسب","نوصّل ونحصّل، وتاخد عمولتك وهامش ربحك على كل أوردر متسلّم")}
     </div>
   </div></section>`;
   renderFooter();
@@ -535,6 +538,7 @@ async function submitWithdraw(e) {
 
 /* ================= نافذة الطلب ================= */
 async function openOrder() {
+  closeNav();
   if (!Object.keys(CART).length) { toast("السلة فاضية، اختر منتجات أولاً"); go("products"); return; }
   await loadCities();
   $("#cityList").innerHTML = CITIES.map(c=>`<option value="${c.city}">`).join("");

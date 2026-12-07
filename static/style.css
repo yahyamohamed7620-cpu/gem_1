@@ -168,10 +168,18 @@ footer p{margin-top:10px;opacity:.8;font-size:14px}
 .muted{color:var(--muted);font-size:14px}
 .empty{text-align:center;color:var(--muted);padding:40px}
 
+.nav-toggle{display:none;background:none;border:0;font-size:28px;line-height:1;cursor:pointer;color:var(--blue);margin-inline-start:auto;padding:4px 8px}
 @media(max-width:900px){
   .hero-in,.features,.steps,.cards{grid-template-columns:1fr}
   .dash{grid-template-columns:1fr}
   .side{position:static}
-  .nav-links a:not(.btn){display:none}
   .cards{grid-template-columns:1fr 1fr}
+  header{position:relative}
+  .nav-toggle{display:block}
+  .nav-links{position:absolute;top:100%;inset-inline:0;margin:0;background:#fff;flex-direction:column;align-items:stretch;gap:0;padding:6px 0;box-shadow:var(--shadow);border-top:1px solid var(--line);display:none;z-index:60}
+  .nav-links.open{display:flex}
+  .nav-links a:not(.btn){display:block;padding:13px 22px;border-bottom:1px solid var(--line)}
+  #guestBtns,#userBtns{flex-direction:column;gap:10px;padding:12px 22px}
+  #guestBtns.hidden,#userBtns.hidden{display:none!important}
+  .nav-links .btn{justify-content:center}
 }
