@@ -28,5 +28,21 @@ def main():
         except OSError:
             pass
 
+
+def backup_if_stale():
+    """ينشئ نسخة احتياطية مرة واحدة في اليوم فقط (يُستدعى عند إقلاع الموقع).
+    حل مجاني بديل عن الجدولة المدفوعة — آمن ولا يعطّل التشغيل لو فشل."""
+    try:
+        if not os.path.exists(DB):
+            return
+        os.makedirs(BDIR, exist_ok=True)
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        if glob.glob(os.path.join(BDIR, f"ecomerg-{today}_*.db")):
+            return  # فيه نسخة النهاردة خلاص
+        main()
+    except Exception as e:
+        print("auto-backup skipped:", e)
+
+
 if __name__ == "__main__":
     main()

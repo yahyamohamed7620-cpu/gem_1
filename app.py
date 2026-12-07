@@ -1352,6 +1352,36 @@ def api_track_order(handler, qs):
 
 
 # ===================== (4) إعادة تعيين كلمة السر =====================
+def api_admin_analytics(handler, user, qs):
+    """تحليلات للوحة الأدمن: آخر 14 يوم + أكتر المنتجات مبيعًا + إجماليات."""
+    import datetime as _dt
+    conn = get_conn()
+    rows = conn.execute("""
+        SELECT date(created_at) d, COUNT(*) orders,
+               SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) delivered,
+               SUM(CASE WHEN status='delivered' THEN total ELSE 0 END) sales
+        FROM orders WHERE created_at >= date('now','-13 day')
+        GROUP BY date(created_at)""").fetchall()
+    bym = {r["d"]: r for r in rows}
+    days = []
+    for i in range(13, -1, -1):
+        d = (_dt.date.today() - _dt.timedelta(days=i)).isoformat()
+        r = bym.get(d)
+        days.append({"date": d[5:], "orders": (r["orders"] if r else 0),
+                     "delivered": (r["delivered"] if r else 0),
+                     "sales": round((r["sales"] or 0) if r else 0, 3)})
+    top = conn.execute("""
+        SELECT product_name name, SUM(qty) qty, SUM(sell_price) sales
+        FROM order_items GROUP BY product_name ORDER BY qty DESC LIMIT 6""").fetchall()
+    tot = conn.execute("""SELECT COUNT(*) o,
+               SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) d,
+               SUM(CASE WHEN status='delivered' THEN total ELSE 0 END) s FROM orders""").fetchone()
+    conn.close()
+    return 200, {"days": days,
+                 "top": [{"name": r["name"], "qty": r["qty"], "sales": round(r["sales"] or 0, 3)} for r in top],
+                 "totals": {"orders": tot["o"] or 0, "delivered": tot["d"] or 0, "sales": round(tot["s"] or 0, 3)}}
+
+
 def api_admin_reset_password(handler, user, body):
     """المالك/الأدمن بيعيّن باسورد جديد لمستخدم (لاسترجاع الحساب)."""
     uid = body.get("user_id")
@@ -1466,6 +1496,7 @@ AUTH_GET = {
     "/api/admin/pending": lambda h, u, q: api_admin_pending(h, u) if require_owner(u) else _DENY,
     "/api/admin/product-stats": lambda h, u, q: api_product_stats(h, u, q) if has_perm(u, "products") else _DENY,
     "/api/admin/suppliers": lambda h, u, q: api_admin_suppliers(h, u) if has_perm(u, "products") else _DENY,
+    "/api/admin/analytics": lambda h, u, q: api_admin_analytics(h, u, q) if has_perm(u, "orders") else _DENY,
     "/api/my-ref": lambda h, u, q: api_my_ref(h, u),
     "/api/admin/spend-entries": lambda h, u, q: api_admin_spend_entries(h, u, q) if has_perm(u, "products") else _DENY,
     "/api/admin/backup": lambda h, u, q: api_admin_backup(h, u, q) if require_owner(u) else _DENY,
@@ -1633,6 +1664,12 @@ def bootstrap():
             seed()
     except Exception as e:
         print("Seed skipped:", e)
+    # نسخة احتياطية تلقائية يومية (حل مجاني بديل عن الجدولة المدفوعة)
+    try:
+        from backup_db import backup_if_stale
+        backup_if_stale()
+    except Exception as e:
+        print("Auto-backup skipped:", e)
 
 
 def main():

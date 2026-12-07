@@ -450,6 +450,16 @@ async function dashOrders() {
   } catch (e) { $("#ordList").innerHTML = `<div class="empty">${e.message}</div>`; }
 }
 function ordCode(o){ return o && o.code ? o.code : ("KM-"+String(o&&o.id||0).padStart(5,"0")); }
+function waLink(phone, msg){
+  let d = String(phone||"").replace(/[^0-9]/g,"");
+  if(d.length===8) d="965"+d;   // الكويت لو الرقم 8 أرقام من غير كود دولة
+  return "https://wa.me/"+d+"?text="+encodeURIComponent(msg);
+}
+function waOrderMsg(o){
+  const grand=(o.total||0)+(o.delivery||0);
+  return `مرحبًا ${o.customer_name||""} 👋\nطلبك من DinarHub:\nكود الأوردر: ${ordCode(o)}\nالحالة: ${statusAr(o.status)}\nالإجمالي: ${kd(grand)} د.ك\n🚚 التوصيل خلال 24 ساعة. شكرًا لك!`;
+}
+function waBtn(o){ return `<a class="btn green sm" target="_blank" title="واتساب العميل" href="${waLink(o.customer_phone, waOrderMsg(o))}">💬</a>`; }
 function orderItems(o){ return (o.items&&o.items.length)?o.items:[{product_name:"—",qty:"",sell_price:0}]; }
 // خلايا المنتج الواحد: الاسم + عدد القطع + السعر
 function prodCells(i){ return `<td>${esc(i.product_name)}</td><td class="qtycell">${i.qty!==""?i.qty:"—"}</td><td>${kd(i.sell_price||0)}</td>`; }
@@ -471,7 +481,7 @@ function ordersTable(orders) {
           <td style="font-weight:700;color:var(--orange)">${kd(grand)}</td>
           ${notesCell(o)}
           <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
-          <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
+          <td style="white-space:nowrap">${waBtn(o)} <button class="btn gray sm" onclick="printLabel(${o.id})">🖨️</button></td>
         </tr>`;
         return `<tr class="${cls}"><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td><td></td></tr>`;
       }).join("");
@@ -786,11 +796,42 @@ function dashSectionTitle(t){ return `<h3 style="color:var(--blue);margin:22px 0
 async function loadAdminDash(){
   try{
     const d=await api("/api/dashboard"+dashQuery());
-    let html = dashSectionTitle("📈 كل المنصة") + statCards(d.overall);
+    let html = `<div id="anaCharts"></div>` + dashSectionTitle("📈 كل المنصة") + statCards(d.overall);
     (d.by_group||[]).forEach(g=>{ html += dashSectionTitle("🗂️ مجموعة: "+esc(g.name)) + statCards(g.stats); });
     html += dashSectionTitle("👥 حسب المسوّق") + breakdownTable("", d.by_marketer);
     $("#dashBody").innerHTML = html;
+    renderAnalytics();
   }catch(e){ $("#dashBody").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+async function renderAnalytics(){
+  const el=$("#anaCharts"); if(!el) return;
+  try{
+    const a=await api("/api/admin/analytics");
+    const days=a.days, maxO=Math.max(1,...days.map(d=>d.orders));
+    const W=720,H=190,pad=26,bw=(W-pad*2)/days.length;
+    const bars=days.map((d,i)=>{
+      const h=(d.orders/maxO)*(H-pad*2), x=pad+i*bw, y=H-pad-h, dh=(d.delivered/maxO)*(H-pad*2);
+      return `<rect x="${(x+bw*0.15).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(0,h).toFixed(1)}" rx="3" fill="var(--blue)"></rect>
+        <rect x="${(x+bw*0.15).toFixed(1)}" y="${(H-pad-dh).toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(0,dh).toFixed(1)}" rx="3" fill="var(--gold)"></rect>
+        <text x="${(x+bw/2).toFixed(1)}" y="${H-pad+13}" font-size="9" text-anchor="middle" fill="#94a3b8">${d.date}</text>
+        ${d.orders?`<text x="${(x+bw/2).toFixed(1)}" y="${(y-3).toFixed(1)}" font-size="9" text-anchor="middle" fill="var(--blue)">${d.orders}</text>`:''}`;
+    }).join('');
+    const maxQ=Math.max(1,...a.top.map(t=>t.qty));
+    const topHtml=a.top.length? a.top.map(t=>`<div style="margin:8px 0">
+      <div class="row-between" style="font-size:13px"><b>${esc(t.name)}</b><span class="muted">${t.qty} قطعة · ${kd(t.sales)} د.ك</span></div>
+      <div style="background:#eef2f9;border-radius:6px;height:12px;overflow:hidden"><div style="width:${Math.round(t.qty/maxQ*100)}%;height:100%;background:var(--gold)"></div></div>
+    </div>`).join(''):'<div class="empty">لا توجد مبيعات بعد</div>';
+    el.innerHTML=`
+      <div class="cards" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi blue"><small>إجمالي الأوردرات</small><b>${a.totals.orders}</b></div>
+        <div class="kpi green"><small>تم التسليم</small><b>${a.totals.delivered}</b></div>
+        <div class="kpi orange"><small>إجمالي المبيعات المسلّمة</small><b>${kd(a.totals.sales)} د.ك</b></div>
+      </div>
+      <div class="panel"><div class="row-between"><h3 style="margin:0">📈 الأوردرات آخر 14 يوم</h3>
+        <small class="muted"><span style="color:var(--blue)">■</span> أوردرات&nbsp;&nbsp;<span style="color:var(--gold)">■</span> مُسلّمة</small></div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:6px">${bars}</svg></div>
+      <div class="panel"><h3 style="margin:0 0 6px">🏆 أكتر المنتجات مبيعًا</h3>${topHtml}</div>`;
+  }catch(e){ el.innerHTML=''; }
 }
 let SPEND_PID=null, SPEND_NAME="";
 function openSpend(pid, name){
@@ -906,7 +947,7 @@ async function loadAdminOrders(){
             ${notesCell(o)}
             <td><span class="badge b-${o.status}">${statusAr(o.status)}</span></td>
             <td><select onchange="updOrder(${o.id},this.value)">${ORDER_STATUSES.map(s=>`<option value="${s}" ${s===o.status?"selected":""}>${statusAr(s)}</option>`).join("")}</select></td>
-            <td><button class="btn gray sm" onclick="printLabel(${o.id})">طباعة</button></td>
+            <td style="white-space:nowrap">${waBtn(o)} <button class="btn gray sm" onclick="printLabel(${o.id})">🖨️</button></td>
           </tr>`;
           return `<tr class="${cls}"><td></td><td></td><td></td><td></td><td></td><td></td>${prodCells(i)}<td></td><td></td><td></td><td></td><td></td></tr>`;
         }).join("");
