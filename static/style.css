@@ -169,10 +169,13 @@ footer p{margin-top:10px;opacity:.8;font-size:14px}
 .muted{color:var(--muted);font-size:14px}
 .empty{text-align:center;color:var(--muted);padding:40px}
 
+.product-view{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.product-view .thumb-strip img{width:58px;height:58px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}
 .nav-toggle{display:none;background:none;border:0;font-size:28px;line-height:1;cursor:pointer;color:var(--blue);margin-inline-start:auto;padding:4px 8px}
 @media(max-width:900px){
   .hero-in,.features,.steps,.cards{grid-template-columns:1fr}
   .dash{grid-template-columns:1fr}
+  .product-view{grid-template-columns:1fr}
   .side{position:static}
   .cards{grid-template-columns:1fr 1fr}
   header{position:relative}

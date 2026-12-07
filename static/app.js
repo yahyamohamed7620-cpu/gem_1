@@ -343,7 +343,7 @@ async function viewProduct(pid){
   const offers = (p.offers||[]).map(o=>`<span class="comm" style="background:#fff3ec;color:var(--orange);font-size:14px;padding:6px 12px">${o.qty} قطعة بـ ${kd(o.price)} د.ك</span>`).join(" ");
   app.innerHTML = `<section><div class="wrap">
     <button class="btn gray sm" onclick="go('products')" style="margin-bottom:18px">◀ رجوع للمنتجات</button>
-    <div class="dash" style="grid-template-columns:1fr 1fr;align-items:start">
+    <div class="product-view">
       <div class="panel" style="text-align:center;background:#fff;border:1px solid var(--line)">${big}${thumbs}</div>
       <div class="panel">
         <span class="cat" style="color:var(--muted)">${esc(catList(p).join("، "))}</span>
