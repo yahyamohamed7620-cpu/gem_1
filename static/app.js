@@ -1158,9 +1158,18 @@ async function adminMarketers() {
           <button class="btn ${u.status==="active"?"red":"green"} sm" onclick="toggleBan(${u.id})">${u.status==="active"?"حظر":"فك الحظر"}</button>
           <button class="btn gray sm" onclick="resetPassword(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">🔑 باسورد</button>
           ${isOwner?`<button class="btn gray sm" onclick="resetEarnings(${u.id},'${esc(u.name).replace(/'/g,"\\'")}')">تصفير الأرباح</button>`:""}
+          <button class="btn red sm" onclick="deleteUser(${u.id},'${esc(u.name).replace(/'/g,"\\'")}','المسوّق')">🗑️ حذف</button>
         </td></tr>`).join("")}
     </tbody></table>${groups.length?"":`<p class="muted" style="margin-top:12px">اعمل مجموعات أولاً من قسم «المجموعات» عشان تقدر تعيّن المسوّقين.</p>`}` : `<div class="empty">لا يوجد مسوّقين</div>`;
   } catch(e){ $("#aM").innerHTML=`<div class="empty">${e.message}</div>`; }
+}
+async function deleteUser(uid, name, kind){
+  if(!confirm(`⚠️ حذف نهائي لـ${kind} «${name}»؟\nهيتمسح الحساب وكل أوردراته وعمولاته، والخطوة دي مابترجعش.`)) return;
+  if(!confirm(`تأكيد أخير: متأكد إنك عايز تمسح «${name}» نهائيًا؟`)) return;
+  try{ await api("/api/admin/delete-user",{method:"POST",body:{user_id:uid}});
+    toast("تم الحذف نهائيًا 🗑️");
+    if(kind==='المدير') adminAdmins(); else adminMarketers();
+  }catch(e){ toast(e.message); }
 }
 async function resetPassword(uid, name){
   const np = prompt(`كلمة مرور جديدة للمسوّق «${name}» (6 أحرف على الأقل):`);
@@ -1437,7 +1446,10 @@ async function adminAdmins(){
       return `<div style="padding:14px 12px;border-bottom:1px solid var(--line)">
         <div class="row-between">
           <div><b>${esc(a.name)}</b> <span class="badge ${a.status==='active'?'b-active':'b-banned'}">${a.status==='active'?'نشط':'موقوف'}</span><br><small class="muted">${esc(a.email)}</small></div>
-          <button class="btn sm ${a.status==='active'?'red':'green'}" onclick="toggleAdminStatus(${a.id},'${a.status==='active'?'banned':'active'}')">${a.status==='active'?'إيقاف':'تفعيل'}</button>
+          <div style="display:flex;gap:6px">
+            <button class="btn sm ${a.status==='active'?'red':'green'}" onclick="toggleAdminStatus(${a.id},'${a.status==='active'?'banned':'active'}')">${a.status==='active'?'إيقاف':'تفعيل'}</button>
+            <button class="btn sm red" onclick="deleteUser(${a.id},'${esc(a.name).replace(/'/g,"\\'")}','المدير')">🗑️ حذف</button>
+          </div>
         </div>
         <div class="${'ep-'+a.id}-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${permBoxes('ep-'+a.id, a.permissions||[])}</div>
         <button class="btn gold sm" style="margin-top:8px" onclick="saveAdminPerms(${a.id})">💾 حفظ الصلاحيات</button>

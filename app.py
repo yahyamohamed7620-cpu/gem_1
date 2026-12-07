@@ -1386,6 +1386,36 @@ def api_track_order(handler, qs):
 
 
 # ===================== (4) إعادة تعيين كلمة السر =====================
+def api_admin_delete_user(handler, user, body):
+    """حذف نهائي لمسوّق أو مدير (وكل أوردراته وعمولاته). المالك محمي، ومش ممكن تحذف نفسك."""
+    uid = body.get("user_id")
+    conn = get_conn()
+    try:
+        t = conn.execute("SELECT id, role, name FROM users WHERE id=?", (uid,)).fetchone()
+        if not t:
+            return 404, {"error": "المستخدم غير موجود"}
+        if t["role"] == "owner":
+            return 403, {"error": "لا يمكن حذف المالك"}
+        if t["id"] == user["id"]:
+            return 403, {"error": "لا يمكن حذف حسابك أنت"}
+        if t["role"] == "marketer" and not has_perm(user, "marketers"):
+            return 403, {"error": "غير مسموح"}
+        if t["role"] == "admin" and not has_perm(user, "admins"):
+            return 403, {"error": "غير مسموح"}
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE marketer_id=?)", (uid,))
+        conn.execute("DELETE FROM commissions WHERE marketer_id=?", (uid,))
+        conn.execute("DELETE FROM withdrawals WHERE marketer_id=?", (uid,))
+        conn.execute("DELETE FROM orders WHERE marketer_id=?", (uid,))
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        conn.execute("UPDATE groups SET leader_id=NULL WHERE leader_id=?", (uid,))
+        conn.execute("DELETE FROM users WHERE id=?", (uid,))
+        conn.commit()
+        return 200, {"ok": True}
+    finally:
+        conn.close()
+
+
 def api_admin_analytics(handler, user, qs):
     """تحليلات للوحة الأدمن: آخر 14 يوم + أكتر المنتجات مبيعًا + إجماليات."""
     import datetime as _dt
@@ -1551,6 +1581,7 @@ AUTH_POST = {
     "/api/admin/update-supplier": lambda h, u, b: api_admin_update_supplier(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/delete-supplier": lambda h, u, b: api_admin_delete_supplier(h, u, b) if has_perm(u, "products") else _DENY,
     "/api/admin/reset-password": lambda h, u, b: api_admin_reset_password(h, u, b) if has_perm(u, "marketers") else _DENY,
+    "/api/admin/delete-user": lambda h, u, b: api_admin_delete_user(h, u, b) if (has_perm(u, "marketers") or has_perm(u, "admins")) else _DENY,
     "/api/admin/add-group": lambda h, u, b: api_admin_add_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/update-group": lambda h, u, b: api_admin_update_group(h, u, b) if has_perm(u, "groups") else _DENY,
     "/api/admin/assign-group": lambda h, u, b: api_admin_assign_group(h, u, b) if (has_perm(u, "groups") or has_perm(u, "marketers")) else _DENY,
