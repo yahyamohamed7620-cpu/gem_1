@@ -309,7 +309,7 @@ function renderProdGrid(){
   $("#prodGrid").innerHTML = list.map(productCard).join("") || `<div class="empty">لا توجد منتجات مطابقة</div>`;
 }
 function isImg(v){ return v && (v.indexOf("/uploads/")===0 || v.indexOf("http")===0); }
-function thumbInner(p){ return isImg(p.image) ? `<img src="${p.image}" alt="${p.name}" style="max-width:100%;max-height:150px;object-fit:contain">` : (p.image||"📦"); }
+function thumbInner(p){ return isImg(p.image) ? `<img src="${p.image}" alt="${esc(p.name)}">` : (p.image||"📦"); }
 function productCard(p) {
   const offers = (p.offers||[]).map(o=>`<span class="comm" style="background:#fff3ec;color:var(--orange)">${o.qty} بـ ${kd(o.price)}</span>`).join(" ");
   return `<div class="product" style="cursor:pointer" onclick="viewProduct(${p.id})">
@@ -337,17 +337,16 @@ async function viewProduct(pid){
   const p = PRODUCTS.find(x=>x.id===pid); if(!p) return;
   PM_QTY = 1; PM_PID = pid;
   const imgs = (p.images&&p.images.length)?p.images.filter(isImg):(isImg(p.image)?[p.image]:[]);
-  const big = imgs.length ? `<img id="pvMain" src="${imgs[0]}" style="max-width:100%;max-height:360px;object-fit:contain">` : `<div style="font-size:160px">${p.image||"📦"}</div>`;
+  const big = imgs.length ? `<img id="pvMain" src="${imgs[0]}" style="width:100%;max-height:480px;object-fit:contain">` : `<div style="font-size:160px">${p.image||"📦"}</div>`;
   const thumbs = imgs.length>1 ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">${imgs.map(u=>`<img src="${u}" onclick="document.getElementById('pvMain').src='${u}'" style="width:58px;height:58px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer">`).join("")}</div>` : "";
   const offers = (p.offers||[]).map(o=>`<span class="comm" style="background:#fff3ec;color:var(--orange);font-size:14px;padding:6px 12px">${o.qty} قطعة بـ ${kd(o.price)} د.ك</span>`).join(" ");
   app.innerHTML = `<section><div class="wrap">
     <button class="btn gray sm" onclick="go('products')" style="margin-bottom:18px">◀ رجوع للمنتجات</button>
     <div class="dash" style="grid-template-columns:1fr 1fr;align-items:start">
-      <div class="panel" style="text-align:center;background:linear-gradient(135deg,#eef9f8,#fff3ec)">${big}${thumbs}</div>
+      <div class="panel" style="text-align:center;background:#fff;border:1px solid var(--line)">${big}${thumbs}</div>
       <div class="panel">
         <span class="cat" style="color:var(--muted)">${esc(catList(p).join("، "))}</span>
         <h1 style="color:var(--blue);font-size:28px;margin:6px 0 10px">${esc(p.name)}</h1>
-        <p class="muted" style="margin-bottom:14px">${esc(p.description)}</p>
         <div class="price" style="font-size:30px;margin-bottom:14px">${kd(p.sell_price)} د.ك</div>
         ${offers?`<div style="margin-bottom:16px"><b>🎁 عروض الكمية:</b><br><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${offers}</div></div>`:""}
         <div class="row-between" style="margin:18px 0;padding:14px;background:#f8fafc;border-radius:12px">
@@ -361,6 +360,10 @@ async function viewProduct(pid){
         </div>
       </div>
     </div>
+    ${(p.description||"").trim()?`<div class="panel" style="margin-top:20px">
+      <h2 style="color:var(--blue);font-size:22px;margin:0 0 12px;border-bottom:2px solid var(--gold);padding-bottom:8px;display:inline-block">وصف المنتج</h2>
+      <p style="white-space:pre-wrap;line-height:1.9;font-size:16px;color:var(--text)">${esc(p.description)}</p>
+    </div>`:""}
   </div></section>`;
   renderFooter();
 }

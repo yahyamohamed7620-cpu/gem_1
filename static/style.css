@@ -85,12 +85,13 @@ section{padding:60px 20px}
 .about-in p{font-size:18px;color:#374151}
 
 /* ---------- Products ---------- */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px}
-.product{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;transition:.25s;display:flex;flex-direction:column}
-.product:hover{transform:translateY(-5px)}
-.product .thumb{font-size:70px;text-align:center;padding:28px;background:linear-gradient(135deg,#eef9f8,#fff3ec)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
+.product{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;transition:.25s;display:flex;flex-direction:column}
+.product:hover{transform:translateY(-5px);box-shadow:0 12px 30px rgba(11,31,77,.16)}
+.product .thumb{font-size:70px;height:240px;display:flex;align-items:center;justify-content:center;padding:12px;background:#fff;border-bottom:1px solid var(--line)}
+.product .thumb img{width:100%;height:100%;object-fit:contain}
 .product .body{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}
-.product h4{font-size:16px;color:var(--text);min-height:44px}
+.product h4{font-size:16px;color:var(--text);min-height:44px;line-height:1.5}
 .product .cat{font-size:12px;color:var(--muted)}
 .price-box{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 .price{color:var(--orange);font-weight:800;font-size:18px}
